@@ -1,42 +1,51 @@
-export const getLondonAQIWeather = async () => {
+const london = "latitude=51.5074&longitude=-0.1278";
+const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?${london}&current=pm10,ozone,nitrogen_dioxide&hourly=pm10,pm2_5&past_days=1&forecast_days=1&timeformat=unixtime`;
+const weatherUrl = `https://api.open-meteo.com/v1/forecast?${london}&current=temperature_2m,relative_humidity_2m,pressure_msl,wind_speed_10m&wind_speed_unit=ms`;
+
+async function fetchLondonData(url, source) {
   try {
-    // Air quality from Open-Meteo
-    const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=51.5074&longitude=-0.1278&hourly=pm10,pm2_5,ozone,nitrogen_dioxide&past_days=1`;
-    const airRes = await fetch(airUrl, { timeout: 20000 });
-    const airData = await airRes.json();
-
-    const now = new Date();
-    const airHourIndex = airData.hourly.time.findIndex(
-      (t) => new Date(t).getHours() === now.getHours()
-    );
-
-    const air = {
-      pm10: airData.hourly.pm10[airHourIndex],
-      pm2_5_24h_avg: airData.hourly.pm2_5[airHourIndex],
-      ozone: airData.hourly.ozone[airHourIndex],
-      nitrogen_dioxide: airData.hourly.nitrogen_dioxide[airHourIndex],
-    };
-
-    // Weather from OpenWeatherMap
-    const apiKey = "d8d8574b09dd165fd64c98c47070d233";
-    const weatherUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=51.5074&lon=-0.1278&appid=${apiKey}&units=metric`;
-    const weatherRes = await fetch(weatherUrl, { timeout: 20000 });
-    const weatherData = await weatherRes.json();
-
-    const weather = weatherData.list.find((entry) => {
-      const entryHour = new Date(entry.dt_txt).getHours();
-      return entryHour === now.getHours();
-    });
-
-    return {
-      ...air,
-      temp: weather.main.temp,
-      humidity: weather.main.humidity,
-      pressure: weather.main.pressure,
-      wind_speed: weather.wind.speed,
-    };
-  } catch (err) {
-    console.error("Failed to fetch London air or weather data:", err.message);
-    return null;
+    const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    throw new Error(`Couldn't load London's ${source} data. Try again.`, { cause: error });
   }
+}
+
+function averageLast24Hours(values, currentHourIndex) {
+  const samples = values?.slice(currentHourIndex - 23, currentHourIndex + 1);
+  if (currentHourIndex < 23 || samples?.length !== 24 || !samples.every(Number.isFinite)) {
+    throw new Error("London's 24-hour air quality history is incomplete. Try again later.");
+  }
+  return samples.reduce((sum, value) => sum + value, 0) / samples.length;
+}
+
+export const getLondonAQIWeather = async () => {
+  const [air, weather] = await Promise.all([
+    fetchLondonData(airUrl, "air quality"),
+    fetchLondonData(weatherUrl, "weather"),
+  ]);
+  const currentAir = air.current;
+  const currentWeather = weather.current;
+  const hourly = air.hourly;
+  const currentHourIndex = hourly?.time?.indexOf(currentAir?.time) ?? -1;
+
+  const inputs = {
+    pm10: currentAir?.pm10,
+    ozone: currentAir?.ozone,
+    nitrogen_dioxide: currentAir?.nitrogen_dioxide,
+    temp: currentWeather?.temperature_2m,
+    humidity: currentWeather?.relative_humidity_2m,
+    pressure: currentWeather?.pressure_msl,
+    wind_speed: currentWeather?.wind_speed_10m,
+  };
+  if (!Object.values(inputs).every(Number.isFinite)) {
+    throw new Error("London's current air quality or weather data is incomplete. Try again later.");
+  }
+
+  return {
+    ...inputs,
+    pm2_5_24h_avg: averageLast24Hours(hourly?.pm2_5, currentHourIndex),
+    pm10_24h_avg: averageLast24Hours(hourly?.pm10, currentHourIndex),
+  };
 };

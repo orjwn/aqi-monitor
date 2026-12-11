@@ -1,352 +1,224 @@
-import { useState, useEffect, useMemo } from "react";
-import { predictAQI } from "../utils/api";
+import { useState } from "react";
 import {
   Chart as ChartJS,
-  LineElement,
-  PointElement,
-  LineController,
   CategoryScale,
-  LinearScale,
-  Title,
-  Tooltip,
-  Legend,
   Filler,
-} from "chart.js";
-
-import { Line } from "react-chartjs-2";
-
-ChartJS.register(
+  LinearScale,
   LineElement,
   PointElement,
-  LineController,
-  CategoryScale,
-  LinearScale,
-  Title,
   Tooltip,
-  Legend,
-  Filler
-);
-
+} from "chart.js";
 import Holidays from "date-holidays";
+import { Line } from "react-chartjs-2";
+import { predictAQI } from "../utils/api";
 import { getLondonAQIWeather } from "../utils/getRealTimeLondonData";
 
-const AQIPredictor = () => {
+ChartJS.register(CategoryScale, Filler, LinearScale, LineElement, PointElement, Tooltip);
+
+const pollutants = [
+  { key: "pm2_5", symbol: "PM₂.₅", name: "Fine particles", color: "#007e72", tint: "#e1f4ef", isPrediction: true },
+  { key: "pm10", symbol: "PM₁₀", name: "Coarse particles", color: "#2d62cd", tint: "#eaf0ff" },
+  { key: "no2", symbol: "NO₂", name: "Nitrogen dioxide", color: "#794bb7", tint: "#f2ebfc" },
+  { key: "o3", symbol: "O₃", name: "Ozone", color: "#9b531d", tint: "#fdf0e4" },
+];
+
+const londonTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
+const chartOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  interaction: { mode: "index", intersect: false },
+  plugins: {
+    tooltip: { backgroundColor: "#132434", padding: 12, usePointStyle: true },
+  },
+  scales: {
+    y: {
+      beginAtZero: true,
+      border: { display: false },
+      grid: { color: "#e9eef0", drawTicks: false },
+      ticks: { color: "#566977", maxTicksLimit: 6, padding: 10 },
+    },
+    x: {
+      border: { color: "#e0e8ea" },
+      grid: { display: false },
+      ticks: { color: "#566977", maxRotation: 0, maxTicksLimit: 8, padding: 8 },
+    },
+  },
+};
+
+function Forecast({ data }) {
+  const particulate = pollutants.slice(0, 2);
+
+  return (
+    <section className="panel forecast" aria-labelledby="forecast-title">
+      <div className="forecast-heading">
+        <div>
+          <h2 id="forecast-title">24-hour forecast</h2>
+          <p>Particulate concentration · µg/m³</p>
+        </div>
+        <ul className="chart-key" aria-label="Chart legend">
+          {particulate.map(({ key, symbol, color }) => (
+            <li key={key}><span style={{ borderColor: color }} />{symbol}</li>
+          ))}
+        </ul>
+      </div>
+      {data ? (
+        <div className="forecast-chart">
+          <Line
+            aria-label="24-hour forecast of PM2.5 and PM10 concentrations"
+            role="img"
+            options={chartOptions}
+            data={{
+              labels: data.labels,
+              datasets: particulate.map(({ key, symbol, color }, index) => ({
+                label: symbol,
+                data: data[key],
+                borderColor: color,
+                backgroundColor: "#007e7216",
+                borderWidth: 2.5,
+                borderDash: index === 1 ? [6, 4] : [],
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                cubicInterpolationMode: "monotone",
+                fill: index === 0,
+              })),
+            }}
+          />
+        </div>
+      ) : (
+        <div className="forecast-empty">
+          <p>Run a prediction to view the forecast.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AQIPredictor() {
   const [result, setResult] = useState(null);
+  const [updatedAt, setUpdatedAt] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [predictionError, setPredictionError] = useState(null);
 
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const handlePredict = async () => {
+  async function handlePredict() {
     setLoading(true);
+    setPredictionError(null);
     try {
       const now = new Date();
-      const hd = new Holidays("GB"); // UK holidays
-      const isHoliday = hd.isHoliday(now) ? 1 : 0;
-      const isWeekend = now.getDay() >= 5 ? 1 : 0;
-
+      const hd = new Holidays("GB");
       const liveData = await getLondonAQIWeather();
-      if (!liveData) throw new Error("Live data not available.");
 
-      const predictionData = {
+      const { data } = await predictAQI({
         ...liveData,
-        pm10_24h_avg: liveData.pm10,
         hour_sin: Math.sin((2 * Math.PI * now.getHours()) / 24),
         hour_cos: Math.cos((2 * Math.PI * now.getHours()) / 24),
         month_sin: Math.sin((2 * Math.PI * (now.getMonth() + 1)) / 12),
         month_cos: Math.cos((2 * Math.PI * (now.getMonth() + 1)) / 12),
         day_of_week: now.getDay(),
-        is_holiday: isHoliday,
-        is_weekend: isWeekend,
-      };
-
-      const { data } = await predictAQI(predictionData);
-      setResult(data);
-    } catch (error) {
-      console.error("Full error:", {
-        message: error.message,
-        response: error.response?.data,
+        is_holiday: hd.isHoliday(now) ? 1 : 0,
+        is_weekend: now.getDay() >= 5 ? 1 : 0,
       });
-      alert(
-        `Prediction failed: ${error.response?.data?.error || error.message}`
-      );
+      setResult(data);
+      setUpdatedAt(new Date());
+    } catch (error) {
+      console.error("Prediction failed", error);
+      setPredictionError(error.response?.data?.detail?.error || error.message);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  };
+  }
 
-  const getAqiStatus = (aqi) => {
-    if (!aqi) return { level: "--", emoji: "😶", color: "gray" };
-    if (aqi <= 50) return { level: "Very Good", emoji: "😊", color: "green" };
-    if (aqi <= 100) return { level: "Moderate", emoji: "😐", color: "yellow" };
-    if (aqi <= 150) return { level: "Unhealthy", emoji: "😷", color: "orange" };
-    return { level: "Hazardous", emoji: "😵", color: "red" };
-  };
-
-  const aqiStatus = getAqiStatus(result?.predicted_values?.pm2_5);
-
-  const chartData = useMemo(() => {
-    if (!result) return { labels: [], datasets: [] };
-
-    return {
-      labels: result.chart_data.labels,
-      datasets: [
-        {
-          label: "PM2.5",
-          data: result.chart_data.pm2_5,
-          borderColor: "#10b981",
-          backgroundColor: "rgba(16, 185, 129, 0.2)",
-          tension: 0.4,
-          fill: true,
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-        },
-        {
-          label: "PM10",
-          data: result.chart_data.pm10,
-          borderColor: "#3b82f6",
-          backgroundColor: "rgba(59, 130, 246, 0.1)",
-          tension: 0.4,
-          fill: true,
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-        },
-      ],
-    };
-  }, [result]);
-
-  const getGradientPosition = (aqi) => {
-    if (!aqi) return 20;
-    if (aqi <= 50) return 20;
-    if (aqi <= 100) return 40;
-    if (aqi <= 150) return 60;
-    return 80;
-  };
-
-  const currentHourIndex = currentTime.getHours();
+  const aqi = result?.aqi_status;
+  const metrics = result?.model_metrics;
 
   return (
-    <div className="max-w-md mx-auto bg-white rounded-lg shadow-lg overflow-hidden font-sans">
-      <div className="p-6">
-        <div className="flex items-center mb-2">
-          <div
-            className={`bg-${aqiStatus.color}-100 text-${aqiStatus.color}-800 rounded-full px-3 py-1 flex items-center`}
-          >
-            <span className="text-xl mr-1">{aqiStatus.emoji}</span>
-            <span className="font-medium">{aqiStatus.level}</span>
+    <>
+      <header className="topbar">
+        <div className="shell topbar-inner">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+            AQI Monitor
           </div>
+          <a className="topbar-link" href="#forecast-title">Forecast <span aria-hidden="true">↓</span></a>
         </div>
+      </header>
 
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-800">London, UK</h1>
-          <div className="text-gray-600">United Kingdom</div>
-        </div>
+      <main className="shell dashboard">
+        <section className="hero" aria-labelledby="page-title">
+          <div className="hero-content">
+            <div className="location"><span className="location-pin" aria-hidden="true" />London, United Kingdom</div>
+            <h1 id="page-title">London air quality</h1>
+            <p>Local pollutant readings and air quality predictions.</p>
+          </div>
+        </section>
 
-        <div className="absolute top-4 right-4">
-          <div className="relative">
-            <svg width="100" height="50" viewBox="0 0 100 50">
-              <defs>
-                <linearGradient id="gradient" x1="0%" y1="0%">
-                  <stop offset="0%" stopColor="#10b981" />
-                  <stop offset="50%" stopColor="#fbbf24" />
-                  <stop offset="100%" stopColor="#ef4444" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M 10,40 A 40,40 0 0 1 90,40"
-                stroke="url(#gradient)"
-                strokeWidth="8"
-                fill="none"
-                strokeLinecap="round"
-              />
-              <circle
-                cx={
-                  10 +
-                  getGradientPosition(result?.predicted_values?.pm2_5) * 0.8
-                }
-                cy="40"
-                r="6"
-                fill="white"
-                stroke="#10b981"
-                strokeWidth="3"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <div className="text-3xl font-bold mt-2">
-                {result?.predicted_values?.pm2_5?.toFixed(0) || "--"}
+        <div className="dashboard-grid">
+          <section className="panel aqi-panel" aria-labelledby="aqi-title">
+            <h2 id="aqi-title">Air quality prediction</h2>
+            <div aria-live="polite">
+              <div className="aqi-reading">
+                <strong>{aqi?.value?.toFixed(0) ?? "—"}</strong>
+                <span>AQI</span>
               </div>
-              <div className="text-xs">AQI</div>
+              <p className="aqi-status">{aqi?.level ?? "Awaiting prediction"}</p>
             </div>
-          </div>
+            <div className="aqi-scale" aria-hidden="true">
+              <div className="aqi-track">
+                {aqi && <span className="aqi-marker" style={{ left: `${Math.min(100, Math.max(0, aqi.value / 2))}%` }} />}
+              </div>
+              <div className="aqi-labels"><span>0</span><span>50</span><span>100</span><span>150</span><span>200+</span></div>
+            </div>
+            <button className="predict-button" type="button" onClick={handlePredict} disabled={loading}>
+              {loading ? <span className="spinner" aria-hidden="true" /> : null}
+              {loading ? "Running prediction…" : result ? "Run new prediction" : "Predict air quality"}
+              {!loading && <span aria-hidden="true">↗</span>}
+            </button>
+            {predictionError && <p className="prediction-error" role="alert">Prediction failed. {predictionError}</p>}
+          </section>
+
+          <section className="pollutants" aria-labelledby="pollutants-title">
+            <h2 id="pollutants-title">Pollutant breakdown</h2>
+            <div className="pollutant-grid">
+              {pollutants.map(({ key, symbol, name, tint, color, isPrediction }) => (
+                <article className="panel pollutant" key={key}>
+                  <div className="pollutant-heading">
+                    <span className="pollutant-symbol" style={{ backgroundColor: tint, color }}>{symbol}</span>
+                    <div><h3>{name}</h3><p>{isPrediction ? "Model estimate" : "Current reading"}</p></div>
+                  </div>
+                  <p className="pollutant-reading"><strong>{result?.predicted_values?.[key]?.toFixed(2) ?? "—"}</strong> <span>µg/m³</span></p>
+                </article>
+              ))}
+            </div>
+          </section>
         </div>
 
-        <div className="grid grid-cols-4 gap-3 mb-6">
-          <div className="bg-gray-50 p-3 rounded-lg shadow-sm">
-            <div className="text-sm text-gray-500 mb-1">PM2.5</div>
-            <div className="text-xl font-bold">
-              {result?.predicted_values?.pm2_5?.toFixed(2) || "--"}
-            </div>
-            <div className="text-xs text-gray-400">µg/m³</div>
-          </div>
-          <div className="bg-gray-50 p-3 rounded-lg shadow-sm">
-            <div className="text-sm text-gray-500 mb-1">PM10</div>
-            <div className="text-xl font-bold">
-              {result?.predicted_values?.pm10?.toFixed(2) || "--"}
-            </div>
-            <div className="text-xs text-gray-400">µg/m³</div>
-          </div>
-          <div className="bg-gray-50 p-3 rounded-lg shadow-sm">
-            <div className="text-sm text-gray-500 mb-1">NO2</div>
-            <div className="text-xl font-bold">
-              {result?.predicted_values?.no2?.toFixed(2) || "--"}
-            </div>
-            <div className="text-xs text-gray-400">µg/m³</div>
-          </div>
-          <div className="bg-gray-50 p-3 rounded-lg shadow-sm">
-            <div className="text-sm text-gray-500 mb-1">O3</div>
-            <div className="text-xl font-bold">
-              {result?.predicted_values?.o3?.toFixed(2) || "--"}
-            </div>
-            <div className="text-xs text-gray-400">µg/m³</div>
-          </div>
+        <div className="report-grid">
+          <Forecast data={result?.chart_data} />
+          <aside className="panel model" aria-labelledby="model-title">
+            <h2 id="model-title">Prediction details</h2>
+            <dl className="model-list">
+              <div><dt>Model</dt><dd>Random forest + LSTM</dd></div>
+              <div><dt>R² score</dt><dd>{metrics?.r2?.toFixed(2) ?? "—"}</dd></div>
+              <div><dt>Mean absolute error</dt><dd>{metrics?.mae?.toFixed(2) ?? "—"}</dd></div>
+              <div><dt>Last updated</dt><dd>{updatedAt ? <time dateTime={updatedAt.toISOString()}>{londonTime.format(updatedAt)}</time> : "Awaiting prediction"}</dd></div>
+            </dl>
+          </aside>
         </div>
 
-        <button
-          onClick={handlePredict}
-          disabled={loading}
-          className="w-full mt-2 bg-blue-600 text-white py-2 rounded-md hover:bg-blue-700 disabled:bg-blue-300 transition-colors flex items-center justify-center"
-        >
-          {loading ? (
-            <>
-              <svg
-                className="animate-spin -ml-1 mr-2 h-4 w-4 text-white"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                ></circle>
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                ></path>
-              </svg>
-              Predicting...
-            </>
-          ) : (
-            "Predict Air Quality"
-          )}
-        </button>
-
-        <div className="mb-6 mt-6">
-          <h2 className="text-lg font-semibold mb-3">Air Quality Forecast</h2>
-          <div className="relative h-48 mb-4 bg-white rounded-lg p-2 shadow-sm">
-            {result ? (
-              <Line
-                key={JSON.stringify(chartData.labels)}
-                data={chartData}
-                options={{
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  plugins: {
-                    legend: {
-                      position: "top",
-                      labels: {
-                        boxWidth: 12,
-                        usePointStyle: true,
-                        pointStyle: "circle",
-                      },
-                    },
-                    tooltip: {
-                      mode: "index",
-                      intersect: false,
-                      backgroundColor: "rgba(255, 255, 255, 0.9)",
-                      titleColor: "#334155",
-                      bodyColor: "#334155",
-                      borderColor: "#e2e8f0",
-                      borderWidth: 1,
-                      padding: 10,
-                      displayColors: true,
-                    },
-                  },
-                  scales: {
-                    y: {
-                      beginAtZero: true,
-                      grid: { color: "rgba(0,0,0,0.05)", drawBorder: false },
-                      ticks: { font: { size: 10 } },
-                      title: {
-                        display: true,
-                        text: "µg/m³",
-                        font: { size: 10 },
-                      },
-                    },
-                    x: {
-                      grid: { display: false },
-                      ticks: {
-                        maxRotation: 0,
-                        autoSkip: true,
-                        maxTicksLimit: 8,
-                        font: { size: 10 },
-                      },
-                    },
-                  },
-                  elements: {
-                    point: {
-                      radius: (ctx) =>
-                        ctx.dataIndex === currentHourIndex ? 4 : 0,
-                      backgroundColor: (ctx) =>
-                        ctx.dataIndex === currentHourIndex
-                          ? "white"
-                          : ctx.dataset.borderColor,
-                      borderColor: (ctx) =>
-                        ctx.dataIndex === currentHourIndex
-                          ? ctx.dataset.borderColor
-                          : "transparent",
-                      borderWidth: 2,
-                      hoverRadius: 5,
-                    },
-                  },
-                }}
-              />
-            ) : (
-              <div className="flex items-center justify-center h-full text-gray-400">
-                <span>Predict air quality to see forecast</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {result && (
-          <div className="bg-gray-50 rounded-lg p-4 mb-6 shadow-sm">
-            <h3 className="font-semibold mb-2">Model Performance</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white p-3 rounded shadow-sm">
-                <div className="text-sm text-gray-500">Accuracy</div>
-                <div className="font-bold text-lg">
-                  {(result.model_metrics.r2 * 100).toFixed(0)}%
-                </div>
-              </div>
-              <div className="bg-white p-3 rounded shadow-sm">
-                <div className="text-sm text-gray-500">Last Updated</div>
-                <div className="font-bold text-lg">Just now</div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+        <footer className="dashboard-footer">
+          <span>London air quality dashboard</span>
+          <span>Air and weather data from <a href="https://open-meteo.com/">Open-Meteo</a></span>
+        </footer>
+      </main>
+    </>
   );
-};
+}
 
 export default AQIPredictor;
