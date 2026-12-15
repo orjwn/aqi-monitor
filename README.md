@@ -1,51 +1,119 @@
-# London Air Quality Monitor
+# London Air Monitor
 
-A dashboard for exploring air quality in London. It combines current pollutant and weather estimates from Open-Meteo with a hybrid model that estimates PM₂.₅.
+**Can a seven-day history of roadside PM₂.₅ improve on carrying the last measurement forward for a day?** This portfolio prototype compares four methods at Marylebone Road, London. A React dashboard shows the observations available to the model, its hourly forecast and an offline scorecard. It is an unofficial, single-station experiment.
 
-![London Air Quality Monitor dashboard showing the model estimate, pollutant cards, and 24-hour chart](docs/air-quality-dashboard.png)
+![Historical replay with station observations and hybrid forecasts](docs/dashboard.png)
+
+[Mobile view](docs/mobile.png) · [Audit and interview evidence](docs/ACHIEVEMENT_BANK.md) · [Predictions](results/test_predictions.csv)
+
+The university project connected external APIs, a forest, an LSTM and a dashboard. The subsequent **AI-assisted refactor** introduced the station dataset, redesigned the forecast targets, retrained both models and measured the results below. No defensible accuracy figure survives from the original submission.
+
+## What the experiment found
+
+The hybrid achieved the lowest validation MAE in all three immediate-history folds. The forest narrowly led on the final test, by 0.008 µg/m³ versus the hybrid. That gap is too small to claim reliable superiority on this short sample. The dashboard retains the hybrid to demonstrate the original design.
+
+### Immediate history · November and December 2024
+
+44 complete UTC days, 1,056 unique hourly targets. MAE and RMSE are in µg/m³. R² is dimensionless and pooled over all target hours. Reduction compares MAE with persistence on the same targets.
+
+| Method | MAE | RMSE | R² | Fit s | Mean ms | MAE reduction |
+|---|---:|---:|---:|---:|---:|---:|
+| Persistence | 5.421 | 7.142 | 0.180 | 0.000 | 0.013 | — |
+| Forest | 4.979 | 6.499 | 0.316 | 0.743 | 1.938 | 8.16% |
+| LSTM | 5.042 | 6.780 | 0.253 | 4.023 | 0.260 | 7.00% |
+| Hybrid | 4.987 | 6.576 | 0.297 | 4.766 | 2.621 | 8.02% |
+
+### Allowing two days for data publication
+
+The live route uses an independently fitted model because the public archive can lag. It takes readings ending 48 hours before the issue hour and predicts hours 1–24 after issue (49–72 after observation). This second test includes 42 days and 1,008 targets. The LSTM had the lowest MAE. The forest had the lowest RMSE. The two tables cover different eligible days, so their difference cannot isolate the cost of delay.
+
+| Method | MAE | RMSE | R² | Fit s | Mean ms | MAE reduction |
+|---|---:|---:|---:|---:|---:|---:|
+| Persistence | 7.026 | 9.158 | -0.293 | 0.000 | 0.012 | — |
+| Forest | 6.086 | 7.677 | 0.095 | 0.725 | 1.841 | 13.37% |
+| LSTM | 5.886 | 7.818 | 0.059 | 3.937 | 0.302 | 16.23% |
+| Hybrid | 5.967 | 7.695 | 0.089 | 4.662 | 2.294 | 15.07% |
+
+Training time measures each final CPU fit. Hybrid training adds the two component times. Mean inference time measures one warmed 24-value prediction at a time, excluding network, loading and feature preparation. Wall times vary with machine load. Neither test measures live accuracy.
+
+### MAE by hours after issue · µg/m³
+
+| History | Method | +1 | +6 | +12 | +24 |
+|---|---|---:|---:|---:|---:|
+| Immediate | Persistence | 3.386 | 5.432 | 5.545 | 6.636 |
+| Immediate | Forest | 3.289 | 4.776 | 4.417 | 5.829 |
+| Immediate | LSTM | 3.351 | 4.846 | 4.726 | 5.717 |
+| Immediate | Hybrid | 3.215 | 4.796 | 4.542 | 5.767 |
+| 48h delay | Persistence | 7.643 | 6.810 | 5.929 | 8.071 |
+| 48h delay | Forest | 6.295 | 6.043 | 5.629 | 6.412 |
+| 48h delay | LSTM | 6.697 | 5.630 | 5.375 | 6.411 |
+| 48h delay | Hybrid | 6.496 | 5.828 | 5.469 | 6.370 |
+
+![MAE by lead for immediate history](results/horizons.png)
+
+[Actual and predicted](results/actual_vs_predicted.png) · [Model comparison](results/comparison.png) · [Delayed errors](results/delayed/horizons.png) · [All validation and test scores](results/evaluation_metrics.json)
 
 ## How it works
 
-- **Live inputs.** The app fetches London weather and pollutant data from Open-Meteo and calculates rolling 24-hour averages for PM₂.₅ and PM₁₀.
-- **Model prediction.** The FastAPI backend averages predictions from a saved Random Forest and an LSTM model. The dashboard displays the PM₂.₅ estimate alongside current PM₁₀, nitrogen dioxide, and ozone values.
-- **Dashboard.** The AQI card uses the model’s PM₂.₅ estimate as an index proxy. The 24-hour chart illustrates variation around the current values. Both are for demonstration purposes.
+~~~mermaid
+flowchart LR
+    A[Defra AURN MY1] --> B[Frozen 2024 extract]
+    A --> C[Delayed station history]
+    B --> D[Chronological training and evaluation]
+    D --> E[Model bundles and test metrics]
+    B --> F[Replay]
+    F --> G[Shared features and FastAPI]
+    C --> G
+    E --> G
+    G --> H[React and Chart.js]
+~~~
 
-## Run locally on Windows
+- **Source.** [Defra station and measurement units](https://uk-air.defra.gov.uk/data/site-data?f_site_id=MY1&view=last_hour) and [MY1 openair archive](https://uk-air.defra.gov.uk/openair/R_data/MY1_2024.RData). Contains public sector information from Defra licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). The [frozen extract](data/MY1_2024.csv) retains four hourly concentrations over 8,784 UTC hours. Only PM₂.₅ is forecast. The UI uses hourly mass concentration directly, with no index conversion, thresholds or health advice. PM₁₀, NO₂ and ozone cards are observations at the input cutoff.
+- **Quality.** Of 8,784 PM₂.₅ entries, 473 are absent and 19 negative readings are excluded. Preserve the grid, require the last observation and at least 156 usable hours of 168. Represent internal gaps with the training mean plus a missingness flag. Never fill targets. Drop a scoring day if any target is unavailable. Calendar features use Europe/London over a continuous UTC timeline including DST transitions.
+- **Inputs.** Six ordered channels per hour comprise standardised PM₂.₅, missingness, sine and cosine of local hour, Monday-based weekday divided by six and weekend. The server owns calendar logic. No future weather or invented sensor values enter the models.
+- **Direct forecasting.** A 64-tree multi-output forest uses 60 inputs from ten historical offsets. A one-layer PyTorch LSTM with 24 hidden units consumes 168 × 6 inputs and maps its final state to 24 outputs. It trains for 12 epochs with Adam and standardised MSE. Inverse scaling and a zero lower bound precede the equal-weight blend. Persistence carries the last observed value through all 24 hours.
+- **Validation.** Train from January 2024, expanding to predict May–June, July–August and September–October. Refit before the untouched November–December targets. For delayed forecasts, stop fitting 48 hours earlier in every split. Fit scaling only on each training prefix. Hyperparameters are fixed. Training windows start every three hours and remain inside training. Evaluation uses disjoint daily targets, with past context including earlier observations once available. Each method receives the same eligible days within its scenario. See [configuration](results/config.json) and [delayed evaluation](results/delayed/evaluation_metrics.json).
 
-Use **Git**, **Python 3.11**, and **Node.js 22 with npm**. The app needs internet access to fetch current London data. The trained models are included in the repository.
+## Run on Windows
 
-```powershell
-git clone https://github.com/orjwn/aqi-monitor.git
-cd aqi-monitor
-```
+From this branch's root, use 64-bit Python 3.10 and Node 22. The pinned versions match the experiment. Only load trusted joblib files. The two locally trained bundles accompany this branch. To regenerate both from the included extract, run the training commands below before starting the API.
 
-Open two PowerShell terminals in the `aqi-monitor` folder and keep both running.
+~~~powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r backend\backend\app\requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend/backend --port 8000
+~~~
 
-### Terminal 1 — FastAPI backend
+In a second terminal from the root run
 
-```powershell
-cd backend\backend
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r app\requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
-```
-
-### Terminal 2 — React frontend
-
-```powershell
+~~~powershell
 cd frontend\frontend
-npm.cmd ci
-npm.cmd run dev -- --strictPort
-```
+npm ci
+npm run build
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+~~~
 
-Open [the dashboard](http://localhost:5173/) and select **Predict air quality**. The summary, pollutant values, and 24-hour chart should populate. Explore the prediction endpoint in the [local API docs](http://localhost:8000/docs).
+Open [the dashboard](http://127.0.0.1:5173) or [FastAPI docs](http://127.0.0.1:8000/docs). No keys are required. For a different API address copy the root .env.example to frontend/frontend/.env and set VITE_API_URL. CORS allows localhost and 127.0.0.1 on port 5173.
 
-## Project layout
+- GET /forecast?mode=replay reproduces 31 December 2024 from history ending at 23:00 UTC on 30 December. This is the default.
+- GET /forecast?mode=live fetches Defra history and returns the next 24 whole clock hours with a 48-hour observation delay. The source may be unavailable or revised. A 503 leaves replay available.
+- POST /forecast accepts an observations array of 168 consecutive hourly objects with timezone-aware time and numeric pm2_5 in µg/m³. Explicit null denotes a gap. Supplied history uses immediate leads from its last timestamp. Invalid requests return 422. Missing or mismatched metrics yield a null offline_test and “Not evaluated”.
 
-| Path | What’s inside |
-| --- | --- |
-| [`frontend/frontend`](frontend/frontend) | React and Vite dashboard with Chart.js |
-| [`backend/backend/app`](backend/backend/app) | FastAPI prediction endpoint, saved TensorFlow and scikit-learn models, and Python dependencies |
-| [`backend/backend/hybrid_aqi_prediction_rf_lstm.py`](backend/backend/hybrid_aqi_prediction_rf_lstm.py) | Model training script |
+### Reproduce and test
 
-Air quality and weather data are provided by [Open-Meteo](https://open-meteo.com/).
+Run at the root with the API stopped. Each training run overwrites its own reports and bundle. Restart the API afterwards.
+
+~~~powershell
+.\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py
+.\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --delayed
+.\.venv\Scripts\python.exe -m pytest backend/backend/test_forecast.py -q
+~~~
+
+The optional command `python backend/backend/app/source.py` with the project environment active re-downloads and replaces the frozen extract. Check its SHA-256 against results/config.json before comparing runs. For the two viewport checks with both services running and Microsoft Edge installed, install Playwright with `.\.venv\Scripts\python.exe -m pip install playwright` and run `.\.venv\Scripts\python.exe docs/screenshots.py`.
+
+## Limits and next work
+
+One roadside site and two test months cannot establish citywide or year-round performance. Complete-day selection may favour stable monitoring periods. The archive lacks historical publication timestamps, so the delayed experiment simulates availability and cannot reconstruct past revisions. Daily UTC scoring does not test every possible live issue hour. No prospective error monitoring, uncertainty intervals or evidence of health impact is claimed. Next steps are to record issue-time snapshots, score rolling origins across seasons and stations, and test weather only with verifiable historical observations and publication times.
+
+**Credential action required.** Revoke and rotate the OpenWeatherMap key exposed in the university source. Earlier Git history still contains it. This version has no OpenWeatherMap dependency.

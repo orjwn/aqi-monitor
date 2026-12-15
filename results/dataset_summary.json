@@ -1,0 +1,69 @@
+{
+  "air_quality_enhanced.csv": {
+    "rows": 2280,
+    "columns": 5,
+    "non_time_columns": 4,
+    "start": "2025-01-13 00:00:00",
+    "end": "2025-04-17 23:00:00",
+    "duplicate_rows": 0,
+    "duplicate_times": 0,
+    "missing": 0,
+    "missing_by_column": {},
+    "absent_hours": 0
+  },
+  "processed_aqi_data.csv": {
+    "rows": 799,
+    "columns": 78,
+    "non_time_columns": 77,
+    "start": "2025-03-03 00:00:00",
+    "end": "2025-04-05 18:00:00",
+    "duplicate_rows": 0,
+    "duplicate_times": 0,
+    "missing": 0,
+    "missing_by_column": {},
+    "absent_hours": 12
+  },
+  "processed_data.csv": {
+    "rows": 2265,
+    "columns": 20,
+    "non_time_columns": 19,
+    "start": "2025-01-13 23:00:00",
+    "end": "2025-04-18 21:00:00",
+    "duplicate_rows": 0,
+    "duplicate_times": 0,
+    "missing": 0,
+    "missing_by_column": {},
+    "absent_hours": 14
+  },
+  "weather_enhanced.csv": {
+    "rows": 40,
+    "columns": 5,
+    "non_time_columns": 4,
+    "start": "2025-04-14 00:00:00",
+    "end": "2025-04-18 21:00:00",
+    "duplicate_rows": 0,
+    "duplicate_times": 0,
+    "missing": 0,
+    "missing_by_column": {},
+    "absent_hours": 78
+  },
+  "MY1_2024.csv": {
+    "rows": 8784,
+    "columns": 5,
+    "non_time_columns": 4,
+    "start": "2024-01-01 00:00:00+00:00",
+    "end": "2024-12-31 23:00:00+00:00",
+    "duplicate_rows": 0,
+    "duplicate_times": 0,
+    "missing": 1795,
+    "missing_by_column": {
+      "pm2_5": 473,
+      "pm10": 713,
+      "no2": 430,
+      "o3": 179
+    },
+    "absent_hours": 0,
+    "negative_pm25": 19,
+    "source": "https://uk-air.defra.gov.uk/openair/R_data/MY1_2024.RData"
+  }
+}
