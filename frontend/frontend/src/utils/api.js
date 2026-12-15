@@ -1,19 +1,18 @@
-import axios from "axios";
+const base = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
-export const predictAQI = async (data) => {
-  return axios.post('http://localhost:8000/predict_aqi/', data, {
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    transformRequest: [(data) => {
-      // Ensure numeric values
-      const processed = {};
-      for (const key in data) {
-        processed[key] = typeof data[key] === 'string' ? 
-          parseFloat(data[key]) || 0 : 
-          data[key];
-      }
-      return JSON.stringify(processed);
-    }]
-  });
-};
+export async function forecast(mode) {
+  let response;
+  try {
+    response = await fetch(`${base}/forecast?mode=${mode}`, {
+      signal: AbortSignal.timeout(65000),
+    });
+  } catch {
+    throw new Error("Forecast API unavailable. Check the backend and retry.");
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Forecast unavailable.");
+  if (data.forecast?.length !== 24 || data.forecast.some(
+    p => !Number.isFinite(p.pm2_5) || !Number.isFinite(Date.parse(p.time))
+  )) throw new Error("Incomplete forecast.");
+  return data;
+}

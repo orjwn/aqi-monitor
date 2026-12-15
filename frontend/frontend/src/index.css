@@ -128,3 +128,5 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
 }
+.replay { background: transparent; border: 0; color: var(--teal); cursor: pointer; font-size: .84rem; padding-top: 12px; text-decoration: underline; }
+.aqi-status { margin-bottom: 14px; }

@@ -1,0 +1,17 @@
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.pyc
+*.log
+*.RData
+.env*
+!.env.example
+dist/
+.pytest_cache/
+backend/backend/app/models/
+tuner_results/
+presentation/
+*.joblib
+!results/model.joblib
+!results/delayed/model.joblib
