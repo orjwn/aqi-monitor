@@ -130,3 +130,12 @@ a { color: inherit; }
 }
 .replay { background: transparent; border: 0; color: var(--teal); cursor: pointer; font-size: .84rem; padding-top: 12px; text-decoration: underline; }
 .aqi-status { margin-bottom: 14px; }
+.weather { margin: 18px 0; padding: 18px 22px; }
+.weather-readings { display:flex; flex-wrap:wrap; align-items:center; gap:8px 24px; margin:10px 0; font-size:.9rem; }
+.weather-readings strong { color:var(--teal); font-size:1.4rem; }
+.weather summary, .weather-switch { font-size:.83rem; color:var(--teal); cursor:pointer; }
+.weather p { font-size:.77rem; color:var(--muted); margin-top:7px; }
+.weather-hours { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:8px; margin:12px 0; }
+.weather-hours div { display:grid; gap:5px; background:#edf8f5; border-radius:8px; padding:10px; font-size:.8rem; }
+.weather-switch { margin:0 0 14px; }
+.weather-switch input { accent-color:var(--teal); vertical-align:middle; }

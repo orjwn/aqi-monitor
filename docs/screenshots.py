@@ -8,12 +8,18 @@ with sync_playwright() as tool:
     for name, width in [("dashboard", 1360), ("mobile", 390)]:
         page = browser.new_page(viewport={"width": width, "height": 970})
         page.goto("http://127.0.0.1:5173")
-        page.get_by_text("Historical replay", exact=False).wait_for(timeout=15000)
+        page.locator(".aqi-status").filter(has_text="Historical replay").wait_for(timeout=15000)
         page.locator("canvas").wait_for()
+        page.get_by_text("Three-hourly forecast", exact=False).wait_for(timeout=35000)
         page.wait_for_timeout(1400)
         assert page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth"
         )
         page.screenshot(path=Path(__file__).with_name(name + ".png"), full_page=True)
+        page.get_by_role("checkbox").check()
+        page.get_by_text("IFS weather", exact=False).wait_for()
+        page.locator("summary").click()
+        assert page.locator(".weather-hours time").count() > 0
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         print(name, "passed")
     browser.close()

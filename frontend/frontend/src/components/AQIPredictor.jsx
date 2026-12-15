@@ -9,7 +9,7 @@ import {
   Tooltip,
 } from "chart.js";
 import { Line } from "react-chartjs-2";
-import { forecast } from "../utils/api";
+import { forecast, getWeather } from "../utils/api";
 
 ChartJS.register(CategoryScale, Filler, LinearScale, LineElement, PointElement, Tooltip);
 
@@ -99,7 +99,45 @@ function Forecast({ data }) {
   );
 }
 
+function Weather() {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    function load() {
+      getWeather().then(value => {
+        if (active) { setData(value); setFailed(false); }
+      }).catch(() => { if (active) setFailed(true); });
+    }
+    load();
+    const timer = setInterval(load, 600000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  if (failed || !data) return <section className="panel weather" role="status">
+    {failed ? "Weather unavailable. PM₂.₅ forecasts are independent." : "Loading London weather…"}
+  </section>;
+  const current = data.current;
+  return <section className="panel weather" aria-label="Current London weather">
+    <h2>London weather now · {londonTime.format(new Date(current.time))}</h2>
+    <div className="weather-readings">
+      <strong>{current.temperature.toFixed(1)} °C</strong>
+      <span>Humidity {current.humidity}%</span>
+      <span>Wind {current.wind.toFixed(1)} m/s</span>
+      <span>Pressure {current.pressure} hPa</span>
+    </div>
+    <details>
+      <summary>Three-hourly forecast from <a href={data.provider === "OpenWeatherMap" ? "https://openweathermap.org/" : "https://open-meteo.com/"}>{data.provider}</a>{data.fallback && " · OpenWeatherMap unavailable"}</summary>
+      <div className="weather-hours">{data.forecast.map(p =>
+        <div key={p.time}><time dateTime={p.time}>{londonTime.format(new Date(p.time))}</time>
+          <strong>{p.temperature.toFixed(1)} °C</strong><span>{p.wind.toFixed(1)} m/s</span></div>
+      )}</div>
+    </details>
+    <p>Current conditions and provider forecasts are separate from the PM₂.₅ model and historical replay.</p>
+  </section>;
+}
+
 function AQIPredictor() {
+  const [weather, setWeather] = useState(false);
   const [result, setResult] = useState(null);
   const [mode, setMode] = useState({ name: "replay" });
   const [loading, setLoading] = useState(true);
@@ -110,12 +148,12 @@ function AQIPredictor() {
     setLoading(true);
     setResult(null);
     setPredictionError(null);
-    forecast(mode.name)
+    forecast(mode.name, weather)
       .then(data => { if (active) setResult(data); })
       .catch(error => { if (active) setPredictionError(error.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [mode]);
+  }, [mode, weather]);
 
   const first = result?.forecast[0];
   const metrics = result?.offline_test;
@@ -142,6 +180,7 @@ function AQIPredictor() {
           </div>
         </section>
 
+        <Weather />
         <div className="dashboard-grid">
           <section className="panel aqi-panel" aria-labelledby="aqi-title">
             <h2 id="aqi-title">PM₂.₅ · next hour</h2>
@@ -154,6 +193,8 @@ function AQIPredictor() {
                 ? (result.mode === "replay" ? "Historical replay · " : "48h data delay · ") + londonTime.format(new Date(first.time))
                 : loading ? "Loading forecast…" : "Forecast unavailable"}</p>
             </div>
+            <label className="weather-switch"><input type="checkbox" checked={weather} disabled={loading}
+              onChange={e => setWeather(e.target.checked)} /> Include historical weather (experimental)</label>
             <button className="predict-button" type="button" onClick={() => setMode({ name: "live" })} disabled={loading}>
               {loading ? <span className="spinner" aria-hidden="true" /> : "Forecast next 24 hours ↗"}
             </button>
@@ -184,7 +225,7 @@ function AQIPredictor() {
           <aside className="panel model" aria-labelledby="model-title">
             <h2 id="model-title">Offline test · Nov–Dec 2024{result?.delay_hours ? " · 48h delay" : ""}</h2>
             <dl className="model-list">
-              <div><dt>Model</dt><dd>Random forest + LSTM</dd></div>
+              <div><dt>Model</dt><dd>Random forest + LSTM{result?.weather_history && " · IFS weather"}</dd></div>
               {metrics ? <>
                 <div><dt>R²</dt><dd>{metrics.r2.toFixed(3)}</dd></div>
                 <div><dt>MAE</dt><dd>{metrics.mae.toFixed(3)} µg/m³</dd></div>

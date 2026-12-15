@@ -54,7 +54,7 @@ def history(x):
     return x
 
 
-def windows(series, scale, start, stop, stride, delay=0):
+def windows(series, scale, start, stop, stride, delay=0, weather=None):
     """start and stop bound target rows only. Context may precede start."""
     x = features(series, scale)
     y = clean(series).to_numpy()
@@ -68,6 +68,8 @@ def windows(series, scale, start, stop, stride, delay=0):
             seq = history(x[end - HISTORY : end])
         except ValueError:
             continue
+        if weather is not None:
+            seq = np.column_stack((seq, weather[end - HISTORY : end]))
         origins.append(series.index[end - 1])
         inputs.append(seq)
         targets.append(target)
@@ -81,9 +83,9 @@ def forest_input(x):
 
 
 class Network(nn.Module):
-    def __init__(self):
+    def __init__(self, channels=len(FEATURES)):
         super().__init__()
-        self.memory = nn.LSTM(len(FEATURES), 24, batch_first=True)
+        self.memory = nn.LSTM(channels, 24, batch_first=True)
         self.head = nn.Linear(24, HOURS)
 
     def forward(self, x):

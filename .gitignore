@@ -15,3 +15,5 @@ presentation/
 *.joblib
 !results/model.joblib
 !results/delayed/model.joblib
+!results/weather/model.joblib
+!results/delayed/weather/model.joblib
