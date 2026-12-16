@@ -91,7 +91,7 @@ flowchart LR
     G --> H[React and Chart.js]
 ~~~
 
-- **Source.** [Defra station and measurement units](https://uk-air.defra.gov.uk/data/site-data?f_site_id=MY1&view=last_hour) and [MY1 openair archive](https://uk-air.defra.gov.uk/openair/R_data/MY1_2024.RData). Contains public sector information from Defra licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). The [frozen extract](data/MY1_2024.csv) retains four hourly concentrations over 8,784 UTC hours. Only PM₂.₅ is forecast. The UI uses hourly mass concentration directly, with no index conversion, thresholds or health advice. PM₁₀, NO₂ and ozone cards are observations at the input cutoff.
+- **Source.** [Defra station and measurement units](https://uk-air.defra.gov.uk/data/site-data?f_site_id=MY1&view=last_hour) and [MY1 openair archive](https://uk-air.defra.gov.uk/openair/R_data/MY1_2024.RData). Contains public sector information from Defra licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). The [frozen extract](data/MY1_2024.csv) retains four hourly concentrations over 8,784 UTC hours. Only PM₂.₅ is forecast. The UI uses hourly mass concentration directly, with no index conversion, thresholds or health advice. Pollutant cards distinguish provider estimates from station observations.
 - **Quality.** Of 8,784 PM₂.₅ entries, 473 are absent and 19 negative readings are excluded. Preserve the grid, require the last observation and at least 156 usable hours of 168. Represent internal gaps with the training mean plus a missingness flag. Never fill targets. Drop a scoring day if any target is unavailable. Calendar features use Europe/London over a continuous UTC timeline including DST transitions.
 - **Inputs.** Six ordered channels per hour comprise standardised PM₂.₅, missingness, sine and cosine of local hour, Monday-based weekday divided by six and weekend. The server owns calendar logic. No future weather or invented sensor values enter the models.
 - **Direct forecasting.** A 64-tree multi-output forest uses 60 inputs from ten historical offsets. A one-layer PyTorch LSTM with 24 hidden units consumes 168 × 6 inputs and maps its final state to 24 outputs. It trains for 12 epochs with Adam and standardised MSE. Inverse scaling and a zero lower bound precede the equal-weight blend. Persistence carries the last observed value through all 24 hours.
@@ -117,10 +117,10 @@ npm run build
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ~~~
 
-Open [the dashboard](http://127.0.0.1:5173) or [FastAPI docs](http://127.0.0.1:8000/docs). The default setup needs no keys. For a different API address copy the root .env.example to frontend/frontend/.env and set VITE_API_URL. CORS allows localhost and 127.0.0.1 on port 5173.
+Open [the dashboard](http://127.0.0.1:5173) or [FastAPI docs](http://127.0.0.1:8000/docs). With an optional backend key, GET /air shows current OpenWeatherMap pollutant estimates, refreshed every ten minutes. Without fresh estimates, the cards show dated Defra readings. The forecast uses Defra history in either case. For a different API address set only VITE_API_URL in frontend/frontend/.env. CORS allows localhost and 127.0.0.1 on port 5173.
 
-- GET /forecast?mode=replay reproduces 31 December 2024 from history ending at 23:00 UTC on 30 December. This is the default.
-- GET /forecast?mode=live fetches Defra history and returns the next 24 whole clock hours with a 48-hour observation delay. The source may be unavailable or revised. A 503 leaves replay available.
+- GET /forecast?mode=replay reproduces 31 December 2024 from history ending at 23:00 UTC on 30 December. Open /?mode=replay for this historical view.
+- The dashboard defaults to live mode. GET /forecast?mode=live fetches Defra history and returns the next 24 whole clock hours with a 48-hour observation delay. The source may be unavailable or revised. A 503 leaves replay available.
 - POST /forecast accepts an observations array of 168 consecutive hourly objects with timezone-aware time and numeric pm2_5 in µg/m³. Explicit null denotes a gap. Supplied history uses immediate leads from its last timestamp. Invalid requests return 422. Missing or mismatched metrics yield a null offline_test and “Not evaluated”.
 
 ### Reproduce and test

@@ -129,3 +129,44 @@ def conditions() -> Weather:
                 raise HTTPException(503, "Weather unavailable") from None
         _cache = (stamp, time.monotonic() + 600, result)
         return result
+
+
+class AirEstimate(BaseModel):
+    time: datetime
+    pm2_5: float = Field(ge=0, allow_inf_nan=False)
+    pm10: float = Field(ge=0, allow_inf_nan=False)
+    no2: float = Field(ge=0, allow_inf_nan=False)
+    o3: float = Field(ge=0, allow_inf_nan=False)
+
+
+_air_lock = Lock()
+_air_cache = None
+
+
+def current_air() -> AirEstimate:
+    """Current OpenWeather estimates never replace MY1 model inputs."""
+    global _air_cache
+    with _air_lock:
+        if _air_cache and time.monotonic() < _air_cache[0]:
+            return _air_cache[1]
+        key = os.getenv("OPENWEATHER_API_KEY") or dotenv_values(
+            ROOT / ".env", interpolate=False
+        ).get("OPENWEATHER_API_KEY")
+        if not key:
+            raise HTTPException(503, "Current air estimates require OpenWeatherMap")
+        try:
+            response = httpx.get(
+                "https://api.openweathermap.org/data/2.5/air_pollution",
+                params=dict(lat=LOCATION["latitude"], lon=LOCATION["longitude"], appid=key.strip()),
+                timeout=8,
+            )
+            response.raise_for_status()
+            row = response.json()["list"][0]
+            point = AirEstimate(time=row["dt"], **row["components"])
+            age = time.time() - point.time.timestamp()
+            if not -300 <= age < 3600:
+                raise ValueError("Stale provider estimate")
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError):
+            raise HTTPException(503, "Current air estimates unavailable") from None
+        _air_cache = (time.monotonic() + min(600, 3600-age), point)
+        return point

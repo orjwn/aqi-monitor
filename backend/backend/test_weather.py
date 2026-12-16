@@ -92,3 +92,17 @@ def test_missing_weather_history(monkeypatch):
     monkeypatch.setattr(main, "aligned", fail)
     assert client.get("/forecast?mode=replay&weather=true").status_code == 503
     assert client.get("/forecast?mode=replay").status_code == 200
+
+
+@pytest.mark.parametrize("age, expected", [(60, 200), (7200, 503)])
+def test_air_freshness(monkeypatch, age, expected):
+    monkeypatch.setenv("OPENWEATHER_API_KEY", "test-placeholder")
+    monkeypatch.setattr(weather, "_air_cache", None)
+    def fetch(url, **kwargs):
+        row = {"dt": int(weather.time.time()) - age,
+               "components": dict(pm2_5=2, pm10=5, no2=4, o3=71)}
+        return httpx.Response(200,json={"list":[row]},request=httpx.Request("GET",url))
+    monkeypatch.setattr(weather.httpx, "get", fetch)
+    response = client.get("/air")
+    assert response.status_code == expected
+    assert "test-placeholder" not in response.text

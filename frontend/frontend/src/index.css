@@ -139,3 +139,4 @@ a { color: inherit; }
 .weather-hours div { display:grid; gap:5px; background:#edf8f5; border-radius:8px; padding:10px; font-size:.8rem; }
 .weather-switch { margin:0 0 14px; }
 .weather-switch input { accent-color:var(--teal); vertical-align:middle; }
+.model-origin { color:var(--muted); font-size:.78rem; margin-bottom:12px; }

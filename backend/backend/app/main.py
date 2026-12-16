@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from .meteorology import aligned, standardise
-from .weather import conditions
+from .weather import conditions, current_air
 from .model import HISTORY, HOURS, features, history, predict
 from .source import RESULTS, snapshot, station
 
@@ -30,6 +30,7 @@ app.add_middleware(
 )
 
 
+app.get("/air")(current_air)
 app.get("/weather")(conditions)
 
 

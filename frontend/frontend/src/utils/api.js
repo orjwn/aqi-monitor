@@ -22,3 +22,9 @@ export async function getWeather() {
   if (!response.ok) throw new Error("Weather unavailable");
   return response.json();
 }
+
+export async function getAir() {
+  const response = await fetch(`${base}/air`, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error("Current estimates unavailable");
+  return response.json();
+}

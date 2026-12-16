@@ -9,7 +9,7 @@ import {
   Tooltip,
 } from "chart.js";
 import { Line } from "react-chartjs-2";
-import { forecast, getWeather } from "../utils/api";
+import { forecast, getWeather, getAir } from "../utils/api";
 
 ChartJS.register(CategoryScale, Filler, LinearScale, LineElement, PointElement, Tooltip);
 
@@ -139,7 +139,7 @@ function Weather() {
 function AQIPredictor() {
   const [weather, setWeather] = useState(false);
   const [result, setResult] = useState(null);
-  const [mode, setMode] = useState({ name: "replay" });
+  const [mode, setMode] = useState({ name: new URLSearchParams(window.location.search).get("mode") === "replay" ? "replay" : "live" });
   const [loading, setLoading] = useState(true);
   const [predictionError, setPredictionError] = useState(null);
 
@@ -154,6 +154,26 @@ function AQIPredictor() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [mode, weather]);
+
+  const [air, setAir] = useState(null);
+  const live = mode.name === "live";
+  useEffect(() => {
+    if (!live) return;
+    let active = true;
+    function refresh() {
+      getAir().then(value => { if (active) setAir(value); })
+        .catch(() => { if (active) setAir(null); });
+    }
+    refresh();
+    const timer = setInterval(refresh, 600000);
+    return () => { active = false; clearInterval(timer); };
+  }, [mode, live]);
+
+  useEffect(() => {
+    if (!live) return;
+    const timer = setTimeout(() => setMode({ name: "live" }), 3600000 - Date.now() % 3600000 + 1000);
+    return () => clearTimeout(timer);
+  }, [live, mode]);
 
   const first = result?.forecast[0];
   const metrics = result?.offline_test;
@@ -176,7 +196,7 @@ function AQIPredictor() {
           <div className="hero-content">
             <div className="location"><span className="location-pin" aria-hidden="true" />London, United Kingdom</div>
             <h1 id="page-title">London air quality</h1>
-            <p>Marylebone Road · Portfolio prototype · Unofficial</p>
+            <p>Marylebone Road · Air quality forecasting prototype</p>
           </div>
         </section>
 
@@ -190,9 +210,10 @@ function AQIPredictor() {
                 <span>µg/m³</span>
               </div>
               <p className="aqi-status">{first
-                ? (result.mode === "replay" ? "Historical replay · " : "48h data delay · ") + londonTime.format(new Date(first.time))
+                ? (result.mode === "replay" ? "Historical replay · " : "Live forecast · ") + londonTime.format(new Date(first.time))
                 : loading ? "Loading forecast…" : "Forecast unavailable"}</p>
             </div>
+            {live && origin && <p className="model-origin">Forecast uses Defra readings through {origin} (48h delay).</p>}
             <label className="weather-switch"><input type="checkbox" checked={weather} disabled={loading}
               onChange={e => setWeather(e.target.checked)} /> Include historical weather (experimental)</label>
             <button className="predict-button" type="button" onClick={() => setMode({ name: "live" })} disabled={loading}>
@@ -205,15 +226,15 @@ function AQIPredictor() {
           </section>
 
           <section className="pollutants" aria-labelledby="pollutants-title">
-            <h2 id="pollutants-title">Station observations {origin && "· " + origin}</h2>
+            <h2 id="pollutants-title">{live && air ? "Current estimates · " + londonTime.format(new Date(air.time)) : live ? (origin ? "Delayed station readings · " + origin : "Air quality") : "Station replay · " + (origin || "2024")}</h2>
             <div className="pollutant-grid">
               {pollutants.map(({ key, symbol, name, tint, color }) => (
                 <article className="panel pollutant" key={key}>
                   <div className="pollutant-heading">
                     <span className="pollutant-symbol" style={{ backgroundColor: tint, color }}>{symbol}</span>
-                    <div><h3>{name}</h3><p>{result && result.observations[key] == null ? "Unavailable" : "Defra · MY1"}</p></div>
+                    <div><h3>{name}</h3><p>{live && air ? "OpenWeatherMap" : result?.observations[key] == null ? "Unavailable" : "Defra · MY1"}</p></div>
                   </div>
-                  <p className="pollutant-reading"><strong>{result?.observations?.[key]?.toFixed(2) ?? "—"}</strong> <span>µg/m³</span></p>
+                  <p className="pollutant-reading"><strong>{(live && air ? air : result?.observations)?.[key]?.toFixed(2) ?? "—"}</strong> <span>µg/m³</span></p>
                 </article>
               ))}
             </div>
@@ -223,7 +244,7 @@ function AQIPredictor() {
         <div className="report-grid">
           <Forecast data={result?.forecast} />
           <aside className="panel model" aria-labelledby="model-title">
-            <h2 id="model-title">Offline test · Nov–Dec 2024{result?.delay_hours ? " · 48h delay" : ""}</h2>
+            <h2 id="model-title">Historical accuracy · Nov–Dec 2024{result?.delay_hours ? " · 48h delay" : ""}</h2>
             <dl className="model-list">
               <div><dt>Model</dt><dd>Random forest + LSTM{result?.weather_history && " · IFS weather"}</dd></div>
               {metrics ? <>
