@@ -2,7 +2,7 @@
 
 ## Attribution and implementation plan
 
-The **university submission** at bd3ba80 connected external air and weather providers to a React and Chart.js interface and a FastAPI service. It included Random Forest and Keras LSTM training, tuning runs, saved models and a demonstration visualisation. It did not establish valid day-ahead accuracy.
+The **university project** preserved at bd3ba80 connected external air and weather providers to a React and Chart.js interface and a FastAPI service. It included Random Forest and Keras LSTM training, tuning runs, saved models and a demonstration visualisation. It did not establish valid day-ahead accuracy.
 
 The **subsequent AI-assisted portfolio work** followed this plan, now implemented.
 
@@ -33,11 +33,11 @@ The files in backend/backend remain unchanged. All four have **zero null cells, 
 
 ## Evidence from the AI-assisted refactor
 
-Defra AURN MY1, London Marylebone Road, 2024-01-01 00:00 through 2024-12-31 23:00 UTC. The snapshot has 8,784 hourly rows, four concentrations, zero duplicate timestamps and 1,795 missing cells (473 PM₂.₅, 713 PM₁₀, 430 NO₂, 179 ozone). Excluding 19 negative PM₂.₅ values leaves 8,292 usable observations. Weather was omitted because its publication history was unverified.
+Defra AURN MY1, London Marylebone Road, 2024-01-01 00:00 through 2024-12-31 23:00 UTC. The snapshot has 8,784 hourly rows, four concentrations, zero duplicate timestamps and 1,795 missing cells (473 PM₂.₅, 713 PM₁₀, 430 NO₂, 179 ozone). Excluding 19 negative PM₂.₅ values leaves 8,292 usable observations. The baseline experiments excluded weather because the original cache lacked verified publication history.
 
 Six inputs per hour encode PM₂.₅, missingness, two cyclic hour components, weekday and weekend. The forest samples ten offsets (60 scalar inputs). The LSTM reads 168 consecutive rows. Both output 24 concentrations directly, avoiding recursive error propagation. Inputs may have up to 12 flagged internal gaps represented by the training mean. The last reading and every test label must be valid.
 
-Three expanding folds use May–June, July–August and September–October validation targets. The immediate hybrid's fold MAEs were 4.024, 3.440 and 4.101 µg/m³. The November–December holdout was excluded from tuning. CPU times below use seconds for fit and milliseconds per complete forecast for inference. MAE and RMSE are µg/m³. R² is unitless. Percentage reductions use each scenario's persistence MAE.
+Three expanding folds use May–June, July–August and September–October validation targets. The immediate hybrid's fold MAEs were 4.024, 3.440 and 4.101 µg/m³. The November–December holdout was excluded from tuning. CPU times below use seconds for fit and milliseconds per complete forecast for inference. MAE and RMSE are µg/m³. Overall RMSE averages 24 lead-specific RMSEs. R² pools the hourly targets and is unitless. Percentage reductions use each scenario's persistence MAE.
 
 ### Immediate history · 1,566 training windows and 44 scored days
 
@@ -72,9 +72,28 @@ The provider lagged by 30 hours during the initial check. A fixed 48-hour delay 
 | 48h delay | LSTM | 6.697 | 5.630 | 5.375 | 6.411 |
 | 48h delay | Hybrid | 6.496 | 5.828 | 5.469 | 6.370 |
 
+### AI-assisted weather comparison
+
+The [IFS extract](../data/ifs_2024.csv) contains 8,808 complete hourly estimates from 31 December 2023 00:00 through 31 December 2024 23:00 UTC. Temperature, humidity, sea-level pressure and wind speed were aligned 12 hours behind each pollution timestamp. This expanded the LSTM from six to ten channels and the forest from 60 to 100 inputs. The buffer assumes publication availability. It cannot reconstruct archive revisions.
+
+| Scenario | Targets | Model | Original MAE | With weather MAE |
+|---|---:|---|---:|---:|
+| Immediate | 1,056 | Forest | 4.979 | 5.219 |
+| Immediate | 1,056 | LSTM | 5.042 | 5.991 |
+| Immediate | 1,056 | Hybrid | 4.987 | 5.386 |
+| 48h delay | 1,008 | Forest | 6.086 | 6.689 |
+| 48h delay | 1,008 | LSTM | 5.886 | 7.595 |
+| 48h delay | 1,008 | Hybrid | 5.967 | 7.039 |
+
+MAE increased for all three learned methods in both scenarios on identical targets within each scenario. The default hybrid therefore retains the six-channel feature set. This follow-up reused the test period and cannot establish that weather is generally unhelpful. A new season would provide an independent check.
+
+[Immediate comparison](../results/weather/model_comparison.csv) · [Delayed comparison](../results/delayed/weather/model_comparison.csv) · [Weather settings](../results/weather/config.json) · [Delayed settings](../results/delayed/weather/config.json) · [Weather alignment](../backend/backend/app/meteorology.py)
+
+OpenWeatherMap provides current pollution estimates and weather. Open-Meteo provides fallback weather. The dashboard labels delayed Defra measurements separately and uses them for PM₂.₅ forecasts. The provider forecast is display-only. [Provider adapter](../backend/backend/app/weather.py) · [Live view](live-dashboard.png)
+
 ### Verification and evidence paths
 
-- [16 pytest cases passed, 0 failed](../results/tests.txt) covering input validation, shapes, gap handling, DST, chronology, API errors, model identity and replay. [Test source](../backend/backend/test_forecast.py).
+- [24 collected, 24 passed, 0 failed, 0 skipped locally](../results/tests.txt) covering input validation, shapes, gap handling, DST, chronology, API errors, model identity and replay. [Forecast tests](../backend/backend/test_forecast.py) · [Weather tests](../backend/backend/test_weather.py) · [CI definition](../.github/workflows/ci.yml).
 - npm ci and npm run build succeeded. [Browser checks](screenshots.py) passed at 1360 and 390 pixels with a rendered chart and no page overflow. [Desktop](dashboard.png) and [mobile](mobile.png).
 - [Dataset audit](../results/dataset_summary.json), [frozen observations](../data/MY1_2024.csv), [source adapter](../backend/backend/app/source.py), [features and network](../backend/backend/app/model.py), [training](../backend/backend/hybrid_aqi_prediction_rf_lstm.py), [API](../backend/backend/app/main.py) and [UI](../frontend/frontend/src/components/AQIPredictor.jsx).
 - [Settings](../results/config.json), [full metrics](../results/evaluation_metrics.json), [target-level predictions](../results/test_predictions.csv), [comparison](../results/model_comparison.csv), [errors by lead](../results/horizons.png) and [delayed experiment](../results/delayed/).
@@ -86,8 +105,8 @@ Use the AI-assisted qualifier for post-submission work. These are portfolio outc
 
 - **Technology Consulting** — Built a university air-quality dashboard and used an AI-assisted audit to identify unreliable data sources and replace unsupported performance claims with a four-method benchmark.
 - **AI & Data Consulting** — Compared four forecasting methods in an AI-assisted extension across 1,056 held-out hourly targets, finding that Random Forest reduced MAE by 8.16% against persistence.
-- **Digital Transformation** — Extended a university prototype with AI-assisted, repeatable data ingestion, evaluation and API validation, supported by 16 passing automated tests.
-- **Technology Sales and Pre-Sales** — Developed a React and FastAPI demo and extended it with AI assistance to show historical replay, a 24-hour forecast and the impact of delayed sensor data.
+- **Digital Transformation** — Extended a university prototype with AI-assisted, repeatable data ingestion, evaluation and API validation, supported by 24 passing automated tests.
+- **Technology Sales and Pre-Sales** — Developed a React and FastAPI demo and extended it with AI assistance to demonstrate current provider estimates, delayed station readings and 24-hour forecasts.
 - **AI Engineering and Data Science** — Used AI assistance to retrain a 168-step LSTM and multi-output forest on London station data, reducing hybrid MAE by 8.02% versus persistence in an offline test.
 
 ## STAR interview prompts

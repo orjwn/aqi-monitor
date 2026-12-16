@@ -1,5 +1,7 @@
 # London Air Monitor
 
+[![CI on main](https://github.com/orjwn/aqi-monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/orjwn/aqi-monitor/actions/workflows/ci.yml)
+
 **Current air quality, local weather and 24-hour PM₂.₅ forecasts for Marylebone Road, London.** This portfolio prototype combines a FastAPI backend, a React and Chart.js dashboard, and Random Forest and LSTM models.
 
 [Run locally](#run-on-windows) · [Weather setup](#optional-weather-integration) · [Model results](#what-the-experiment-found) · [Mobile view](docs/live-mobile.png) · [Historical replay](docs/dashboard.png)
@@ -24,7 +26,7 @@ Live mode opens by default. Choose **Replay 31 December 2024** to reproduce a sa
 - **8,784 station hours** from Defra and **8,808 weather hours** from the Open-Meteo archive, including an extra day of weather context.
 - **15.07% lower MAE than persistence** for the hybrid in the simulated 48-hour delay test across 1,008 targets.
 - **Weather inputs increased error** in both experiments. The dashboard keeps the better-performing hybrid without weather as its default and offers the weather version for comparison.
-- **[24 automated tests passed](results/weather/tests.txt)** across forecasting, validation and provider handling.
+- **[24 automated tests passed locally](results/tests.txt)** across forecasting, validation and provider handling.
 
 The original university project integrated external APIs, machine learning and a dashboard. The AI-assisted follow-up added the station dataset, aligned the forecast targets and evaluated the models. All reported results come from that follow-up. [Project history and evidence](docs/ACHIEVEMENT_BANK.md) · [Hourly test predictions](results/test_predictions.csv)
 
@@ -34,7 +36,7 @@ The hybrid achieved the lowest validation MAE in all three immediate-history fol
 
 ### Immediate history · November and December 2024
 
-44 complete UTC days, 1,056 unique hourly targets. MAE and RMSE are in µg/m³. R² is dimensionless and pooled over all target hours. Reduction compares MAE with persistence on the same targets.
+44 complete UTC days, 1,056 unique hourly targets. MAE and RMSE are in µg/m³. Overall RMSE averages the 24 lead-specific RMSEs. R² is dimensionless and pooled over all target hours. Reduction compares MAE with persistence on the same targets.
 
 | Method | MAE | RMSE | R² | Fit s | Mean ms | MAE reduction |
 |---|---:|---:|---:|---:|---:|---:|
@@ -118,11 +120,11 @@ flowchart LR
 - **Quality.** Of 8,784 PM₂.₅ entries, 473 are absent and 19 negative readings are excluded. Preserve the grid, require the last observation and at least 156 usable hours of 168. Represent internal gaps with the training mean plus a missingness flag. Never fill targets. Drop a scoring day if any target is unavailable. Calendar features use Europe/London over a continuous UTC timeline including DST transitions.
 - **Inputs.** Six ordered channels per hour comprise standardised PM₂.₅, missingness, sine and cosine of local hour, Monday-based weekday divided by six and weekend. The server owns calendar logic. No future weather or invented sensor values enter the models.
 - **Direct forecasting.** A 64-tree multi-output forest uses 60 inputs from ten historical offsets. A one-layer PyTorch LSTM with 24 hidden units consumes 168 × 6 inputs and maps its final state to 24 outputs. It trains for 12 epochs with Adam and standardised MSE. Inverse scaling and a zero lower bound precede the equal-weight blend. Persistence carries the last observed value through all 24 hours.
-- **Validation.** Train from January 2024, expanding to predict May–June, July–August and September–October. Refit before the untouched November–December targets. For delayed forecasts, stop fitting 48 hours earlier in every split. Fit scaling only on each training prefix. Hyperparameters are fixed. Training windows start every three hours and remain inside training. Evaluation uses disjoint daily targets, with past context including earlier observations once available. Each method receives the same eligible days within its scenario. See [configuration](results/config.json) and [delayed evaluation](results/delayed/evaluation_metrics.json).
+- **Validation.** Train from January 2024, expanding to predict May–June, July–August and September–October. Refit before the November–December test period. The later weather comparison reused this period. For delayed forecasts, stop fitting 48 hours earlier in every split. Fit scaling only on each training prefix. Hyperparameters are fixed. Training windows start every three hours and remain inside training. Evaluation uses disjoint daily targets, with past context including earlier observations once available. Each method receives the same eligible days within its scenario. See [configuration](results/config.json) and [delayed evaluation](results/delayed/evaluation_metrics.json).
 
 ## Run on Windows
 
-From this branch's root, use 64-bit Python 3.10 and Node 22. The pinned versions match the experiment. Only load trusted joblib files. The two locally trained bundles accompany this branch. To regenerate both from the included extract, run the training commands below before starting the API.
+From this branch's root, use 64-bit Python 3.10 and Node 22. The pinned versions match the experiment. Only load trusted joblib files. The repository includes four bundles covering two publication delays with and without weather. To regenerate all four from the included extract, run the training commands below before starting the API.
 
 ~~~powershell
 py -3.10 -m venv .venv
@@ -146,19 +148,31 @@ Open [the dashboard](http://127.0.0.1:5173) or [FastAPI docs](http://127.0.0.1:8
 - The dashboard defaults to live mode. GET /forecast?mode=live fetches Defra history and returns the next 24 whole clock hours with a 48-hour observation delay. The source may be unavailable or revised. A 503 leaves replay available.
 - POST /forecast accepts an observations array of 168 consecutive hourly objects with timezone-aware time and numeric pm2_5 in µg/m³. Explicit null denotes a gap. Supplied history uses immediate leads from its last timestamp. Invalid requests return 422. Missing or mismatched metrics yield a null offline_test and “Not evaluated”.
 
-### Reproduce and test
+### Test and verify
 
-Run at the root with the API stopped. Each training run overwrites its own reports and bundle. Restart the API afterwards.
+From the repository root, use the supplied snapshots and models. No API keys or retraining are required. The tests simulate provider responses. The two browser screenshot scripts are separate integration checks that require running services.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pytest backend/backend -v -ra
+.\.venv\Scripts\python.exe scripts/check_evidence.py
+~~~
+
+[Local test record](results/tests.txt) · [Archived runs](results/history/README.md) · [CI workflow](.github/workflows/ci.yml)
+
+The badge tracks the workflow on main. Pull requests targeting main and pushes to main run backend tests, evidence checks and a clean frontend build. Dependency graph updates do not run these checks.
+
+### Reproduce the experiments
+
+Run at the root with the API stopped. Each training run overwrites its own reports and bundle. Restart the API afterwards. Runtime measurements vary. The evidence checker will flag differences from published tables after retraining.
 
 ~~~powershell
 .\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py
 .\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --delayed
 .\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --weather
 .\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --weather --delayed
-.\.venv\Scripts\python.exe -m pytest backend/backend/test_forecast.py backend/backend/test_weather.py -q
 ~~~
 
-The optional command `python backend/backend/app/source.py` with the project environment active re-downloads and replaces the frozen extract. Check its SHA-256 against results/config.json before comparing runs. For the two viewport checks with both services running and Microsoft Edge installed, install Playwright with `.\.venv\Scripts\python.exe -m pip install playwright` and run `.\.venv\Scripts\python.exe docs/screenshots.py`.
+To refresh the IFS snapshot with the project environment active, run `python -m app.meteorology` from `backend/backend`. Check its hash against [the weather configuration](results/weather/config.json). The optional command `python backend/backend/app/source.py` with the project environment active re-downloads and replaces the frozen extract. Check its SHA-256 against results/config.json before comparing runs. For the two viewport checks with both services running and Microsoft Edge installed, install Playwright with `.\.venv\Scripts\python.exe -m pip install playwright` and run `.\.venv\Scripts\python.exe docs/screenshots.py`.
 
 To regenerate the live screenshots with the services running and OpenWeatherMap configured, run `.\.venv\Scripts\python.exe docs/live_screenshots.py`.
 

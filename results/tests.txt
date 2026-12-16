@@ -1,2 +1,43 @@
-................                                                         [100%]
-16 passed in 8.78s
+London Air Monitor | Local backend verification
+Executed (UTC): 2026-12-16T00:51:29+00:00
+Tested commit: b4c7bc17a8944e45ac1e0b1a6de64df8e278f5da
+Environment: Windows, clean git archive, isolated Python 3.10.6 venv
+Dependencies: backend/backend/app/requirements.txt (pip check passed)
+Command: python -m pytest backend/backend -v -ra --junitxml=pytest.xml
+Scope: all backend pytest cases, simulated provider calls, no .env or key
+Collected: 24
+Passed: 24
+Failed: 0
+Skipped: 0
+Errors: 0
+
+backend.backend.test_forecast (16)
+test_alignment
+test_fold_isolation
+test_missing
+test_order_dst
+test_bad_latest[-1]
+test_bad_latest[True]
+test_bad_latest[1]
+test_bad_latest[None]
+test_invalid_times
+test_supplied
+test_holdout_and_replay
+test_no_metrics
+test_mismatch
+test_delayed_alignment
+test_live_next_day
+test_live_failure
+
+backend.backend.test_weather (8)
+test_provider_cache
+test_fallback
+test_weather_cutoff
+test_matched_weather_holdout[folder0]
+test_matched_weather_holdout[folder1]
+test_missing_weather_history
+test_air_freshness[60-200]
+test_air_freshness[7200-503]
+
+======================= 24 passed, 1 warning in 34.72s ========================
+Warning: Starlette TestClient uses the deprecated anyio.abc.BlockingPortal alias (AnyIO 4.16.0).
