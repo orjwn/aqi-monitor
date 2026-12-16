@@ -53,6 +53,29 @@ Training time measures each final CPU fit. Hybrid training adds the two componen
 
 [Actual and predicted](results/actual_vs_predicted.png) · [Model comparison](results/comparison.png) · [Delayed errors](results/delayed/horizons.png) · [All validation and test scores](results/evaluation_metrics.json)
 
+## Optional weather integration
+
+The dashboard shows **current London weather** and expandable three-hourly forecasts separately from station history. GET /weather caches results for ten minutes. [Open-Meteo](https://open-meteo.com/en/pricing) provides the key-free fallback for non-commercial use. No subscription or payment is required for this path.
+
+To prefer OpenWeatherMap, put a fresh key in the project root's ignored `.env` as `OPENWEATHER_API_KEY=your_key`. Save and refresh the dashboard. Never put it in frontend files, URLs you share or Git. Use a key with access to [current weather](https://openweathermap.org/current) and [five-day forecasts](https://openweathermap.org/forecast5). Check your plan's allowance. The app uses neither One Call nor a paid historical endpoint. If either request fails the panel identifies the fallback. The panel refreshes even during historical replay.
+
+### Weather experiment
+
+Select **Include historical weather (experimental)** or append `&weather=true` to either GET forecast mode. Provider forecasts on the dashboard never enter the PM₂.₅ models. The experimental models append temperature (°C), relative humidity (%), mean sea level pressure (hPa) and 10 m wind speed (m/s) to each historical row. This gives 10 LSTM channels and 100 forest inputs. Scaling uses each training prefix only.
+
+[Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api) supplies ECMWF IFS gridded estimates at the requested London coordinates (51.5225, −0.1546), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [extract](data/ifs_2024.csv) selects four fields and converts timestamps to UTC. It spans 8,808 hours including 31 December 2023 for context, with zero missing cells. Each weather row precedes the corresponding station hour by 12 hours to allow for publication. This assumption cannot guarantee as-issued historical availability. IFS is modelled weather, distinct from measured station pollution.
+
+| Scenario | Targets | Model | Original MAE | With weather MAE |
+|---|---:|---|---:|---:|
+| Immediate | 1,056 | Forest | 4.979 | 5.219 |
+| Immediate | 1,056 | LSTM | 5.042 | 5.991 |
+| Immediate | 1,056 | Hybrid | 4.987 | 5.386 |
+| 48h delay | 1,008 | Forest | 6.086 | 6.689 |
+| 48h delay | 1,008 | LSTM | 5.886 | 7.595 |
+| 48h delay | 1,008 | Hybrid | 5.967 | 7.039 |
+
+All errors are µg/m³. Matched timestamps and labels were checked in tests. The original model remains the default. This exploratory comparison reuses the earlier test period, so evaluate any further tuning on fresh dates. [Immediate results](results/weather/) · [Delayed results](results/delayed/weather/).
+
 ## How it works
 
 ~~~mermaid
@@ -68,7 +91,7 @@ flowchart LR
     G --> H[React and Chart.js]
 ~~~
 
-- **Source.** [Defra station and measurement units](https://uk-air.defra.gov.uk/data/site-data?f_site_id=MY1&view=last_hour) and [MY1 openair archive](https://uk-air.defra.gov.uk/openair/R_data/MY1_2024.RData). Contains public sector information from Defra licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). The [frozen extract](data/MY1_2024.csv) retains four hourly concentrations over 8,784 UTC hours. Only PM₂.₅ is forecast. The UI uses hourly mass concentration directly, with no index conversion, thresholds or health advice. PM₁₀, NO₂ and ozone cards are observations at the input cutoff.
+- **Source.** [Defra station and measurement units](https://uk-air.defra.gov.uk/data/site-data?f_site_id=MY1&view=last_hour) and [MY1 openair archive](https://uk-air.defra.gov.uk/openair/R_data/MY1_2024.RData). Contains public sector information from Defra licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). The [frozen extract](data/MY1_2024.csv) retains four hourly concentrations over 8,784 UTC hours. Only PM₂.₅ is forecast. The UI uses hourly mass concentration directly, with no index conversion, thresholds or health advice. Pollutant cards distinguish provider estimates from station observations.
 - **Quality.** Of 8,784 PM₂.₅ entries, 473 are absent and 19 negative readings are excluded. Preserve the grid, require the last observation and at least 156 usable hours of 168. Represent internal gaps with the training mean plus a missingness flag. Never fill targets. Drop a scoring day if any target is unavailable. Calendar features use Europe/London over a continuous UTC timeline including DST transitions.
 - **Inputs.** Six ordered channels per hour comprise standardised PM₂.₅, missingness, sine and cosine of local hour, Monday-based weekday divided by six and weekend. The server owns calendar logic. No future weather or invented sensor values enter the models.
 - **Direct forecasting.** A 64-tree multi-output forest uses 60 inputs from ten historical offsets. A one-layer PyTorch LSTM with 24 hidden units consumes 168 × 6 inputs and maps its final state to 24 outputs. It trains for 12 epochs with Adam and standardised MSE. Inverse scaling and a zero lower bound precede the equal-weight blend. Persistence carries the last observed value through all 24 hours.
@@ -94,10 +117,10 @@ npm run build
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ~~~
 
-Open [the dashboard](http://127.0.0.1:5173) or [FastAPI docs](http://127.0.0.1:8000/docs). No keys are required. For a different API address copy the root .env.example to frontend/frontend/.env and set VITE_API_URL. CORS allows localhost and 127.0.0.1 on port 5173.
+Open [the dashboard](http://127.0.0.1:5173) or [FastAPI docs](http://127.0.0.1:8000/docs). With an optional backend key, GET /air shows current OpenWeatherMap pollutant estimates, refreshed every ten minutes. Without fresh estimates, the cards show dated Defra readings. The forecast uses Defra history in either case. For a different API address set only VITE_API_URL in frontend/frontend/.env. CORS allows localhost and 127.0.0.1 on port 5173.
 
-- GET /forecast?mode=replay reproduces 31 December 2024 from history ending at 23:00 UTC on 30 December. This is the default.
-- GET /forecast?mode=live fetches Defra history and returns the next 24 whole clock hours with a 48-hour observation delay. The source may be unavailable or revised. A 503 leaves replay available.
+- GET /forecast?mode=replay reproduces 31 December 2024 from history ending at 23:00 UTC on 30 December. Open /?mode=replay for this historical view.
+- The dashboard defaults to live mode. GET /forecast?mode=live fetches Defra history and returns the next 24 whole clock hours with a 48-hour observation delay. The source may be unavailable or revised. A 503 leaves replay available.
 - POST /forecast accepts an observations array of 168 consecutive hourly objects with timezone-aware time and numeric pm2_5 in µg/m³. Explicit null denotes a gap. Supplied history uses immediate leads from its last timestamp. Invalid requests return 422. Missing or mismatched metrics yield a null offline_test and “Not evaluated”.
 
 ### Reproduce and test
@@ -107,7 +130,9 @@ Run at the root with the API stopped. Each training run overwrites its own repor
 ~~~powershell
 .\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py
 .\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --delayed
-.\.venv\Scripts\python.exe -m pytest backend/backend/test_forecast.py -q
+.\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --weather
+.\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --weather --delayed
+.\.venv\Scripts\python.exe -m pytest backend/backend/test_forecast.py backend/backend/test_weather.py -q
 ~~~
 
 The optional command `python backend/backend/app/source.py` with the project environment active re-downloads and replaces the frozen extract. Check its SHA-256 against results/config.json before comparing runs. For the two viewport checks with both services running and Microsoft Edge installed, install Playwright with `.\.venv\Scripts\python.exe -m pip install playwright` and run `.\.venv\Scripts\python.exe docs/screenshots.py`.
@@ -116,4 +141,4 @@ The optional command `python backend/backend/app/source.py` with the project env
 
 One roadside site and two test months cannot establish citywide or year-round performance. Complete-day selection may favour stable monitoring periods. The archive lacks historical publication timestamps, so the delayed experiment simulates availability and cannot reconstruct past revisions. Daily UTC scoring does not test every possible live issue hour. No prospective error monitoring, uncertainty intervals or evidence of health impact is claimed. Next steps are to record issue-time snapshots, score rolling origins across seasons and stations, and test weather only with verifiable historical observations and publication times.
 
-**Credential action required.** Revoke and rotate the OpenWeatherMap key exposed in the university source. Earlier Git history still contains it. This version has no OpenWeatherMap dependency.
+**Credential action required.** Revoke and rotate the OpenWeatherMap key exposed in the university source. Earlier Git history still contains it. Only configure a replacement key for optional display weather.

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Literal
 
+import numpy as np
 import joblib
 import pandas as pd
 import torch
@@ -14,6 +15,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from .meteorology import aligned, standardise
+from .weather import conditions, current_air
 from .model import HISTORY, HOURS, features, history, predict
 from .source import RESULTS, snapshot, station
 
@@ -25,6 +28,10 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+app.get("/air")(current_air)
+app.get("/weather")(conditions)
 
 
 class Reading(BaseModel):
@@ -48,19 +55,21 @@ class Forecast(BaseModel):
     origin: datetime
     issue: datetime
     delay_hours: int
+    weather_history: bool = False
     observations: dict[str, float | None]
     forecast: list[Point] = Field(min_length=HOURS, max_length=HOURS)
     units: str = "µg/m³"
     offline_test: dict[str, float] | None
 
 
-def directory(delay):
-    return RESULTS / "delayed" if delay else RESULTS
+def directory(delay, weather=False):
+    base = RESULTS / "delayed" if delay else RESULTS
+    return base / "weather" if weather else base
 
 
-@lru_cache(maxsize=2)
-def artifacts(delay):
-    path = directory(delay) / "model.joblib"
+@lru_cache(maxsize=4)
+def artifacts(delay, weather=False):
+    path = directory(delay, weather) / "model.joblib"
     try:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         bundle = joblib.load(path)  # Trusted local training output only.
@@ -71,10 +80,12 @@ def artifacts(delay):
     return bundle, digest
 
 
-def metrics(digest, delay=0):
+def metrics(digest, delay=0, weather=False):
     try:
         report = json.loads(
-            (directory(delay) / "evaluation_metrics.json").read_text(encoding="utf8")
+            (directory(delay, weather) / "evaluation_metrics.json").read_text(
+                encoding="utf8"
+            )
         )
         if report["model_sha256"] != digest or report["test"]["evaluation_windows"] < 1:
             return None
@@ -91,12 +102,20 @@ def metrics(digest, delay=0):
     return None
 
 
-def run(frame, mode, delay=0):
-    bundle, digest = artifacts(delay)
+def run(frame, mode, delay=0, weather=False):
+    bundle, digest = artifacts(delay, weather)
     try:
         x = history(features(frame.pm2_5, bundle["scale"]))
     except ValueError as exc:
         raise HTTPException(422 if mode == "supplied" else 503, str(exc)) from exc
+    if weather:
+        try:
+            raw = aligned(frame.index, live=mode == "live")
+            x = np.column_stack((x, standardise(raw, bundle["weather_scale"])))
+        except Exception as exc:
+            raise HTTPException(
+                503, "Weather history unavailable. Switch off weather inputs."
+            ) from exc
     origin = frame.index[-1]
     values = predict(bundle, x[None])[0]
     issue = origin + timedelta(hours=delay)
@@ -105,7 +124,8 @@ def run(frame, mode, delay=0):
         origin=origin,
         issue=issue,
         delay_hours=delay,
-        offline_test=metrics(digest, delay),
+        weather_history=weather,
+        offline_test=metrics(digest, delay, weather),
         observations={
             k: v if math.isfinite(v) and v >= 0 else None
             for k, v in frame.iloc[-1].items()
@@ -129,7 +149,7 @@ def supplied(payload: Payload) -> Forecast:
 
 
 @app.get("/forecast")
-def forecast(mode: Literal["replay", "live"]) -> Forecast:
+def forecast(mode: Literal["replay", "live"], weather: bool = False) -> Forecast:
     delay = 48 if mode == "live" else 0
     try:
         if mode == "replay":
@@ -149,4 +169,4 @@ def forecast(mode: Literal["replay", "live"]) -> Forecast:
         raise HTTPException(
             503, "Required station hour unavailable. Try historical replay."
         )
-    return run(frame, mode, delay)
+    return run(frame, mode, delay, weather)

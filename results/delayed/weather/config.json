@@ -1,0 +1,64 @@
+{
+  "delay_hours": 48,
+  "max_missing_history": 12,
+  "hybrid_weights": [
+    0.5,
+    0.5
+  ],
+  "loss": "MSE",
+  "seed": 42,
+  "forest": {
+    "n_estimators": 64,
+    "min_samples_leaf": 6,
+    "max_features": 0.6,
+    "random_state": 42
+  },
+  "lags": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    11,
+    23,
+    47,
+    71,
+    167
+  ],
+  "features": [
+    "pm2_5",
+    "missing",
+    "hour_sin",
+    "hour_cos",
+    "weekday",
+    "weekend",
+    "temperature_2m",
+    "relative_humidity_2m",
+    "pressure_msl",
+    "wind_speed_10m"
+  ],
+  "history": 168,
+  "outputs": 24,
+  "epochs": 12,
+  "batch": 128,
+  "optimizer": "Adam",
+  "learning_rate": 0.005,
+  "hidden": 24,
+  "training_stride": 3,
+  "scoring_stride": 24,
+  "threads": 1,
+  "platform": "Windows-10-10.0.26300-SP0",
+  "python": "3.10.6",
+  "packages": {
+    "numpy": "2.2.6",
+    "torch": "2.12.0",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.7.2",
+    "matplotlib": "3.10.8",
+    "joblib": "1.5.3",
+    "tzdata": "2026.2"
+  },
+  "sha256": "8870584d1f6a968bf8b8f01dbe04759fb5436693a6931f77c93609fdad21c200",
+  "weather_lag_hours": 12,
+  "weather_sha256": "557c275dabacf5998f1f700da82a9f76273c42c49f6c670e20eaf9bebe26dbf4"
+}

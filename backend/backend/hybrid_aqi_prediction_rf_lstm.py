@@ -31,6 +31,9 @@ from app.model import (
 )
 from app.source import DATA, RESULTS as BASE, ROOT, URL, snapshot
 
+from app.meteorology import WEATHER, COLUMNS, aligned, standardise
+
+WEATHER_RUN = False
 RESULTS = BASE
 DELAY = 0
 METHODS = ["Persistence", "Forest", "LSTM", "Hybrid"]
@@ -70,7 +73,7 @@ def fit(x, y, scale):
     start = perf_counter()
     rf = RandomForestRegressor(**RF).fit(forest_input(x), y)
     mid = perf_counter()
-    net = Network()
+    net = Network(x.shape[2])
     optimizer = torch.optim.Adam(net.parameters(), lr=LR)
     a = torch.from_numpy(x)
     b = torch.tensor((y - scale[0]) / scale[1], dtype=torch.float32)
@@ -100,11 +103,25 @@ def score(y, p):
 def evaluate(series, cut, end):
     fit_end = cut - DELAY
     scale = scaling(series.iloc[:fit_end])
-    _, train, labels = windows(series.iloc[:fit_end], scale, HISTORY, fit_end, 3, DELAY)
-    dates, x, y = windows(series.iloc[:end], scale, cut, end, HOURS, DELAY)
+    extra = None
+    weather_scale = None
+    if WEATHER_RUN:
+        frame = aligned(series.index[:end])
+        weather_scale = dict(
+            mean=frame.iloc[:fit_end].mean().to_dict(),
+            std=frame.iloc[:fit_end].std().to_dict(),
+        )
+        extra = standardise(frame, weather_scale)
+    _, train, labels = windows(
+        series.iloc[:fit_end], scale, HISTORY, fit_end, 3, DELAY, extra
+    )
+    dates, x, y = windows(series.iloc[:end], scale, cut, end, HOURS, DELAY, extra)
     bundle, times = fit(train, labels, scale)
+    if WEATHER_RUN:
+        bundle["weather_scale"] = weather_scale
     print(cut, len(train), len(x), flush=True)
     report = dict(
+        weather_scale=weather_scale,
         training_hours=fit_end,
         train_windows=len(train),
         evaluation_windows=len(x),
@@ -161,7 +178,7 @@ def plots(rows, table, models):
 
 
 def main():
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(exist_ok=True, parents=True)
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     frame = snapshot()
@@ -175,6 +192,8 @@ def main():
         negative_pm25=int((s < 0).sum()),
         source=URL.format(2024),
     )
+    if WEATHER_RUN:
+        audit[WEATHER.name] = summary(pd.read_csv(WEATHER))
     save("dataset_summary.json", audit)
     config = dict(
         delay_hours=DELAY,
@@ -184,7 +203,7 @@ def main():
         seed=SEED,
         forest=RF,
         lags=LAGS,
-        features=FEATURES,
+        features=FEATURES + (COLUMNS if WEATHER_RUN else []),
         history=HISTORY,
         outputs=HOURS,
         epochs=EPOCHS,
@@ -211,6 +230,11 @@ def main():
         },
         sha256=hashlib.sha256(DATA.read_bytes()).hexdigest(),
     )
+    if WEATHER_RUN:
+        config.update(
+            weather_lag_hours=12,
+            weather_sha256=hashlib.sha256(WEATHER.read_bytes()).hexdigest(),
+        )
     save("config.json", config)
     cuts = [
         s.index.get_loc(pd.Timestamp(f"2024-{month:02}-01", tz="UTC"))
@@ -249,7 +273,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--delayed", action="store_true", help="Allow 48 hours for publication"
     )
-    if parser.parse_args().delayed:
+    parser.add_argument("--weather", action="store_true")
+    args = parser.parse_args()
+    if args.delayed:
         DELAY = 48
         RESULTS = BASE / "delayed"
+    if args.weather:
+        WEATHER_RUN = True
+        RESULTS = RESULTS / "weather"
     main()
