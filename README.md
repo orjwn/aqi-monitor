@@ -1,12 +1,32 @@
 # London Air Monitor
 
-**Can a seven-day history of roadside PM₂.₅ improve on carrying the last measurement forward for a day?** This portfolio prototype compares four methods at Marylebone Road, London. A React dashboard shows the observations available to the model, its hourly forecast and an offline scorecard. It is an unofficial, single-station experiment.
+**Current air quality, local weather and 24-hour PM₂.₅ forecasts for Marylebone Road, London.** This portfolio prototype combines a FastAPI backend, a React and Chart.js dashboard, and Random Forest and LSTM models.
 
-![Historical replay with station observations and hybrid forecasts](docs/dashboard.png)
+[Run locally](#run-on-windows) · [Weather setup](#optional-weather-integration) · [Model results](#what-the-experiment-found) · [Mobile view](docs/live-mobile.png) · [Historical replay](docs/dashboard.png)
 
-[Mobile view](docs/mobile.png) · [Audit and interview evidence](docs/ACHIEVEMENT_BANK.md) · [Predictions](results/test_predictions.csv)
+![Live dashboard showing OpenWeatherMap estimates, London weather and the model’s next 24 hourly PM₂.₅ forecasts](docs/live-dashboard.png)
 
-The university project connected external APIs, a forest, an LSTM and a dashboard. The subsequent **AI-assisted refactor** introduced the station dataset, redesigned the forecast targets, retrained both models and measured the results below. No defensible accuracy figure survives from the original submission.
+*Snapshot from live mode on 16 December 2026. The running app refreshes weather and pollutant estimates every ten minutes and requests a new PM₂.₅ forecast every hour.*
+
+## What the dashboard shows
+
+| View | Source and timing |
+|---|---|
+| Current air quality | [OpenWeatherMap](https://openweathermap.org/api/air-pollution) estimates PM₂.₅, PM₁₀, NO₂ and ozone in µg/m³. If fresh estimates are unavailable, the cards show dated Defra readings when available. |
+| London weather | OpenWeatherMap supplies temperature, humidity, wind speed, pressure and three-hourly forecasts. Open-Meteo provides a key-free fallback. |
+| Next 24 hours | The hybrid model forecasts hourly PM₂.₅ using seven days of Defra station readings ending 48 hours before issue. The delay accommodates archive publication. |
+| Historical accuracy | The scorecard shows test results from November–December 2024. Live accuracy has yet to be measured. |
+
+Live mode opens by default. Choose **Replay 31 December 2024** to reproduce a saved test day. The weather panel stays current in both modes.
+
+## Results at a glance
+
+- **8,784 station hours** from Defra and **8,808 weather hours** from the Open-Meteo archive, including an extra day of weather context.
+- **15.07% lower MAE than persistence** for the hybrid in the simulated 48-hour delay test across 1,008 targets.
+- **Weather inputs increased error** in both experiments. The dashboard keeps the better-performing hybrid without weather as its default and offers the weather version for comparison.
+- **[24 automated tests passed](results/weather/tests.txt)** across forecasting, validation and provider handling.
+
+The original university project integrated external APIs, machine learning and a dashboard. The AI-assisted follow-up added the station dataset, aligned the forecast targets and evaluated the models. All reported results come from that follow-up. [Project history and evidence](docs/ACHIEVEMENT_BANK.md) · [Hourly test predictions](results/test_predictions.csv)
 
 ## What the experiment found
 
@@ -88,6 +108,9 @@ flowchart LR
     F --> G[Shared features and FastAPI]
     C --> G
     E --> G
+    I[OpenWeatherMap] -->|Current estimates and weather| G
+    J[Open-Meteo] -->|Weather fallback| G
+    J -->|Archived IFS weather experiment| D
     G --> H[React and Chart.js]
 ~~~
 
@@ -137,8 +160,10 @@ Run at the root with the API stopped. Each training run overwrites its own repor
 
 The optional command `python backend/backend/app/source.py` with the project environment active re-downloads and replaces the frozen extract. Check its SHA-256 against results/config.json before comparing runs. For the two viewport checks with both services running and Microsoft Edge installed, install Playwright with `.\.venv\Scripts\python.exe -m pip install playwright` and run `.\.venv\Scripts\python.exe docs/screenshots.py`.
 
+To regenerate the live screenshots with the services running and OpenWeatherMap configured, run `.\.venv\Scripts\python.exe docs/live_screenshots.py`.
+
 ## Limits and next work
 
-One roadside site and two test months cannot establish citywide or year-round performance. Complete-day selection may favour stable monitoring periods. The archive lacks historical publication timestamps, so the delayed experiment simulates availability and cannot reconstruct past revisions. Daily UTC scoring does not test every possible live issue hour. No prospective error monitoring, uncertainty intervals or evidence of health impact is claimed. Next steps are to record issue-time snapshots, score rolling origins across seasons and stations, and test weather only with verifiable historical observations and publication times.
+One roadside site and two test months cannot establish citywide or year-round performance. Complete-day selection may favour stable monitoring periods. The archive lacks historical publication timestamps, so the delayed experiment simulates availability and cannot reconstruct past revisions. Daily UTC scoring does not test every possible live issue hour. No prospective error monitoring, uncertainty intervals or evidence of health impact is claimed. Next steps are to record issue-time snapshots, score rolling origins across seasons and stations, and verify weather publication times against archived releases.
 
-**Credential action required.** Revoke and rotate the OpenWeatherMap key exposed in the university source. Earlier Git history still contains it. Only configure a replacement key for optional display weather.
+**Credential action required.** Revoke and rotate the OpenWeatherMap key exposed in the university source. Earlier Git history still contains it. Use a replacement key for current weather and air estimates.
