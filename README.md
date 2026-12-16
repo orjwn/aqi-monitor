@@ -4,7 +4,7 @@
 
 **Current air quality, local weather and 24-hour PM₂.₅ forecasts for Marylebone Road, London.** This portfolio prototype combines a FastAPI backend, a React and Chart.js dashboard, and Random Forest and LSTM models.
 
-[Run locally](#run-on-windows) · [Weather setup](#optional-weather-integration) · [Model results](#what-the-experiment-found) · [Mobile view](docs/live-mobile.png) · [Historical replay](docs/dashboard.png)
+[Run locally](#run-on-windows) · [Weather setup](#optional-weather-integration) · [Model results](#what-the-experiment-found) · [Mobile view](docs/live-mobile.png)
 
 ![Live dashboard showing OpenWeatherMap estimates, London weather and the model’s next 24 hourly PM₂.₅ forecasts](docs/live-dashboard.png)
 
@@ -28,11 +28,11 @@ Live mode opens by default. Choose **Replay 31 December 2024** to reproduce a sa
 - **Weather inputs increased error** in both experiments. The dashboard keeps the better-performing hybrid without weather as its default and offers the weather version for comparison.
 - **[24 automated tests passed locally](results/tests.txt)** across forecasting, validation and provider handling.
 
-The original university project integrated external APIs, machine learning and a dashboard. The AI-assisted follow-up added the station dataset, aligned the forecast targets and evaluated the models. All reported results come from that follow-up. [Project history and evidence](docs/ACHIEVEMENT_BANK.md) · [Hourly test predictions](results/test_predictions.csv)
+The original university project integrated external APIs, machine learning and a dashboard. The AI-assisted follow-up added the station dataset, aligned the forecast targets and evaluated the models. All reported results come from that follow-up. [Hourly test predictions](results/test_predictions.csv)
 
 ## What the experiment found
 
-The hybrid achieved the lowest validation MAE in all three immediate-history folds. The forest narrowly led on the final test, by 0.008 µg/m³ versus the hybrid. That gap is too small to claim reliable superiority on this short sample. The dashboard retains the hybrid to demonstrate the original design.
+The hybrid achieved the lowest validation MAE in all three immediate-history folds, scoring 4.024, 3.440 and 4.101 µg/m³ respectively. The forest narrowly led on the final test, by 0.008 µg/m³ versus the hybrid. That gap is too small to claim reliable superiority on this short sample. The dashboard retains the hybrid to demonstrate the original design.
 
 ### Immediate history · November and December 2024
 
@@ -150,7 +150,7 @@ Open [the dashboard](http://127.0.0.1:5173) or [FastAPI docs](http://127.0.0.1:8
 
 ### Test and verify
 
-From the repository root, use the supplied snapshots and models. No API keys or retraining are required. The tests simulate provider responses. The two browser screenshot scripts are separate integration checks that require running services.
+From the repository root, use the supplied snapshots and models. No API keys or retraining are required. The tests simulate provider responses.
 
 ~~~powershell
 .\.venv\Scripts\python.exe -m pytest backend/backend -v -ra
@@ -172,9 +172,7 @@ Run at the root with the API stopped. Each training run overwrites its own repor
 .\.venv\Scripts\python.exe backend\backend\hybrid_aqi_prediction_rf_lstm.py --weather --delayed
 ~~~
 
-To refresh the IFS snapshot with the project environment active, run `python -m app.meteorology` from `backend/backend`. Check its hash against [the weather configuration](results/weather/config.json). The optional command `python backend/backend/app/source.py` with the project environment active re-downloads and replaces the frozen extract. Check its SHA-256 against results/config.json before comparing runs. For the two viewport checks with both services running and Microsoft Edge installed, install Playwright with `.\.venv\Scripts\python.exe -m pip install playwright` and run `.\.venv\Scripts\python.exe docs/screenshots.py`.
-
-To regenerate the live screenshots with the services running and OpenWeatherMap configured, run `.\.venv\Scripts\python.exe docs/live_screenshots.py`.
+To refresh the IFS snapshot with the project environment active, run `python -m app.meteorology` from `backend/backend`. Check its hash against [the weather configuration](results/weather/config.json). The optional command `python backend/backend/app/source.py` with the project environment active re-downloads and replaces the frozen extract. Check its SHA-256 against results/config.json before comparing runs.
 
 ## Limits and next work
 
