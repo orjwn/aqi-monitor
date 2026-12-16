@@ -12,7 +12,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
-DOCS = [ROOT / "README.md", ROOT / "docs/ACHIEVEMENT_BANK.md"]
+README = ROOT / "README.md"
 MODELS = ["Persistence", "Forest", "LSTM", "Hybrid"]
 
 
@@ -122,14 +122,13 @@ def check_docs():
     station = pd.read_csv(
         ROOT / "data/MY1_2024.csv", index_col="date", parse_dates=["date"]
     ).pm2_5
+    text = README.read_text(encoding="utf8")
     expected = []
     validation = load(RESULTS / "evaluation_metrics.json")["validation"]
     for fold in validation:
         assert min(MODELS, key=lambda name: fold["models"][name]["mae"]) == "Hybrid"
     scores = [f"{fold['models']['Hybrid']['mae']:.3f}" for fold in validation]
-    assert f"{scores[0]}, {scores[1]} and {scores[2]}" in DOCS[1].read_text(
-        encoding="utf8"
-    )
+    assert f"{scores[0]}, {scores[1]} and {scores[2]}" in text
     assert (station >= 0).sum() == 8292
     assert len(station) == 8784 and station.isna().sum() == 473
     assert len(pd.read_csv(ROOT / "data/ifs_2024.csv")) == 8808
@@ -168,29 +167,27 @@ def check_docs():
                         f"{extra.loc[name,'mae']:.3f}",
                     ]
                 )
-    for path in DOCS:
-        text = path.read_text(encoding="utf8")
-        for cells in expected:
-            line = "| " + " | ".join(cells) + " |"
-            assert line in text.splitlines(), (path, line)
-        for target in re.findall(r"\]\(([^)]+)\)", text):
-            if "://" not in target and not target.startswith("#"):
-                assert (path.parent / target.split("#")[0]).exists(), (path, target)
-        print(path.name, "comparison tables and local links verified")
+    for cells in expected:
+        line = "| " + " | ".join(cells) + " |"
+        assert line in text.splitlines(), (README, line)
+    for target in re.findall(r"\]\(([^)]+)\)", text):
+        if "://" not in target and not target.startswith("#"):
+            assert (README.parent / target.split("#")[0]).exists(), (README, target)
+    print(README.name, "comparison tables and local links verified")
 
 
 def check_tests(junit):
     record = (RESULTS / "tests.txt").read_text(encoding="utf8")
     passed = int(re.search(r"^Passed: (\d+)$", record, re.MULTILINE)[1])
-    assert f"{passed} automated tests passed locally" in DOCS[0].read_text(
+    assert f"{passed} automated tests passed locally" in README.read_text(
         encoding="utf8"
     )
-    bank = DOCS[1].read_text(encoding="utf8")
-    assert f"{passed} collected, {passed} passed, 0 failed, 0 skipped" in bank
-    assert f"{passed} passing automated tests" in bank
+    assert f"Collected: {passed}" in record.splitlines()
+    for outcome in ("Failed", "Skipped", "Errors"):
+        assert f"{outcome}: 0" in record.splitlines()
     if junit:
         cases = ET.parse(junit).findall(".//testcase")
-        assert len(cases) == passed, "Update the local test record and both documents"
+        assert len(cases) == passed, "Update the local test record and the README"
         assert all(
             case.find(tag) is None
             for case in cases
