@@ -1,6 +1,10 @@
+![London Air Monitor — Time series forecasting](docs/oa-cover.svg)
+
 # London Air Monitor
 
-[![CI on main](https://github.com/orjwn/aqi-monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/orjwn/aqi-monitor/actions/workflows/ci.yml)
+![FastAPI · React · PyTorch](docs/oa-stack.svg)
+
+[View CI runs](https://github.com/orjwn/aqi-monitor/actions/workflows/ci.yml)
 
 **Current air quality, local weather and 24-hour PM₂.₅ forecasts for Marylebone Road, London.** This portfolio prototype combines a FastAPI backend, a React and Chart.js dashboard, and Random Forest and LSTM models.
 
@@ -9,6 +13,10 @@
 ![Live dashboard showing OpenWeatherMap estimates, London weather and the model’s next 24 hourly PM₂.₅ forecasts](docs/live-dashboard.png)
 
 *Snapshot from live mode on 16 December 2026. The running app refreshes weather and pollutant estimates every ten minutes and requests a new PM₂.₅ forecast every hour.*
+
+## Reading the results
+
+The dashboard serves the hybrid forecast. In the 48-hour delay experiment, the LSTM alone had the lowest mean absolute error. The comparison below shows how that ranking changes when recent readings are available.
 
 ## What the dashboard shows
 
@@ -100,7 +108,12 @@ All errors are µg/m³. Matched timestamps and labels were checked in tests. The
 
 ## How it works
 
-~~~mermaid
+![Station history → Forecast models → FastAPI → React dashboard](docs/oa-flow.svg)
+
+<details>
+<summary>Detailed data routes</summary>
+
+~~~text
 flowchart LR
     A[Defra AURN MY1] --> B[Frozen 2024 extract]
     A --> C[Delayed station history]
@@ -115,6 +128,8 @@ flowchart LR
     J -->|Archived IFS weather experiment| D
     G --> H[React and Chart.js]
 ~~~
+
+</details>
 
 - **Source.** [Defra station and measurement units](https://uk-air.defra.gov.uk/data/site-data?f_site_id=MY1&view=last_hour) and [MY1 openair archive](https://uk-air.defra.gov.uk/openair/R_data/MY1_2024.RData). Contains public sector information from Defra licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). The [frozen extract](data/MY1_2024.csv) retains four hourly concentrations over 8,784 UTC hours. Only PM₂.₅ is forecast. The UI uses hourly mass concentration directly, with no index conversion, thresholds or health advice. Pollutant cards distinguish provider estimates from station observations.
 - **Quality.** Of 8,784 PM₂.₅ entries, 473 are absent and 19 negative readings are excluded. Preserve the grid, require the last observation and at least 156 usable hours of 168. Represent internal gaps with the training mean plus a missingness flag. Never fill targets. Drop a scoring day if any target is unavailable. Calendar features use Europe/London over a continuous UTC timeline including DST transitions.
@@ -179,3 +194,5 @@ To refresh the IFS snapshot with the project environment active, run `python -m 
 One roadside site and two test months cannot establish citywide or year-round performance. Complete-day selection may favour stable monitoring periods. The archive lacks historical publication timestamps, so the delayed experiment simulates availability and cannot reconstruct past revisions. Daily UTC scoring does not test every possible live issue hour. No prospective error monitoring, uncertainty intervals or evidence of health impact is claimed. Next steps are to record issue-time snapshots, score rolling origins across seasons and stations, and verify weather publication times against archived releases.
 
 **Credential action required.** Revoke and rotate the OpenWeatherMap key exposed in the university source. Earlier Git history still contains it. Use a replacement key for current weather and air estimates.
+
+[GitHub profile](https://github.com/orjwn) · [Portfolio](https://orjuwanalmotarafi.com/)
